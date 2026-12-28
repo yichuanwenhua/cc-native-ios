@@ -1,0 +1,1045 @@
+import SwiftUI
+import PhotosUI
+import UIKit
+import CoreLocation
+import CoreImage
+
+// MARK: - 个人主页
+
+@MainActor
+struct ProfilePage: View {
+    @EnvironmentObject private var engine: SyncEngine
+    @EnvironmentObject private var nav: CCNav
+    var userId: String
+    var onBack: () -> Void
+
+    @State private var user: CCUser? = nil
+    @State private var isFriend = false
+    @State private var loading = true
+
+    private var isMe: Bool { userId == engine.myId }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            CCPageHeader(title: "个人主页", onBack: onBack)
+            ScrollView {
+                VStack(spacing: 14) {
+                    coverCard
+                    infoCard
+                    if !isMe {
+                        actionCard
+                    } else {
+                        CCGroup {
+                            CCRow(icon: "pencil", title: "编辑资料") { nav.push(.editProfile) }
+                            CCDivider()
+                            CCRow(icon: "qrcode", title: "我的二维码") { nav.push(.scan) }
+                        }
+                    }
+                }
+                .padding(.vertical, 12)
+            }
+        }
+        .background(CC.bg)
+        .task { await load() }
+    }
+
+    private var coverCard: some View {
+        VStack(spacing: 0) {
+            ZStack(alignment: .bottomLeading) {
+                LinearGradient(colors: [Color(red: 0.03, green: 0.16, blue: 0.15), CC.green.opacity(0.75)],
+                               startPoint: .topLeading, endPoint: .bottomTrailing)
+                    .frame(height: 120)
+                HStack(alignment: .bottom, spacing: 12) {
+                    CCAvatar(url: user?.avatarImage, name: user?.displayName ?? "用户", size: 66, radius: 12)
+                        .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous)
+                            .stroke(Color.white.opacity(0.6), lineWidth: 1.5))
+                        .offset(y: 26)
+                    VStack(alignment: .leading, spacing: 3) {
+                        HStack(spacing: 5) {
+                            Text(user?.displayName ?? "用户")
+                                .font(.system(size: 18, weight: .semibold)).foregroundColor(.white)
+                            if user?.isVIP == true { CCVIPTag() }
+                            if user?.isOfficialAccount == true { CCOfficialTag(type: user?.officialTypeValue ?? "platform") }
+                        }
+                        Text("CC号 \(user?.account ?? "")")
+                            .font(.system(size: 11)).foregroundColor(.white.opacity(0.85))
+                    }
+                    Spacer()
+                }
+                .padding(.horizontal, 16)
+                .offset(y: 10)
+            }
+            .frame(height: 132)
+
+            VStack(alignment: .leading, spacing: 6) {
+                Text(user?.signature?.isEmpty == false ? (user?.signature ?? "") : "这个人很懒，什么都没写")
+                    .font(.system(size: 13)).foregroundColor(CC.text2)
+                if let r = user?.region, !r.isEmpty {
+                    Text(r).font(.system(size: 11)).foregroundColor(CC.text3)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 16).padding(.top, 16).padding(.bottom, 14)
+        }
+        .ccCard()
+        .padding(.horizontal, 12)
+    }
+
+    private var infoCard: some View {
+        CCGroup(title: "资料") {
+            CCRow(icon: "number", title: "CC 号", detail: user?.account ?? "", chevron: false)
+            CCDivider()
+            CCRow(icon: "person.text.rectangle", title: "备注", detail: isFriend ? "已是好友" : "非好友", chevron: false)
+            CCDivider()
+            CCRow(icon: "clock", title: "注册时间",
+                  detail: user?.createdAt.map { CCTime.full($0) } ?? "—", chevron: false)
+        }
+    }
+
+    private var actionCard: some View {
+        VStack(spacing: 10) {
+            Button {
+                let convId = "d:" + [engine.myId, userId].sorted().joined(separator: ":")
+                engine.ensureConversation(convId: convId)
+                nav.select(convId)
+            } label: {
+                Text("发消息")
+                    .font(.system(size: 16, weight: .medium)).foregroundColor(.white)
+                    .frame(maxWidth: .infinity).frame(height: 44)
+                    .background(CC.green)
+                    .clipShape(RoundedRectangle(cornerRadius: CC.rMd, style: .continuous))
+            }
+            if !isFriend {
+                Button {
+                    Task {
+                        do {
+                            try await CCAPI.shared.addFriendRequest(userId: userId)
+                            engine.toast = "好友申请已发送"
+                        } catch { engine.toast = error.localizedDescription }
+                    }
+                } label: {
+                    Text("加为好友")
+                        .font(.system(size: 16, weight: .medium)).foregroundColor(CC.green)
+                        .frame(maxWidth: .infinity).frame(height: 44)
+                        .background(CC.greenSoft)
+                        .clipShape(RoundedRectangle(cornerRadius: CC.rMd, style: .continuous))
+                }
+            }
+        }
+        .padding(.horizontal, 12)
+    }
+
+    private func load() async {
+        if let f = engine.friends.first(where: { $0.id == userId }) {
+            user = f; isFriend = true
+        }
+        do {
+            let r = try await CCAPI.shared.profile(userId: userId)
+            if let u = r.user { user = u }
+            if let f = r.isFriend { isFriend = f }
+        } catch {
+            if user == nil { engine.toast = error.localizedDescription }
+        }
+        loading = false
+    }
+}
+
+// MARK: - 会员中心
+
+@MainActor
+struct VipCenterPage: View {
+    @EnvironmentObject private var engine: SyncEngine
+    var onBack: () -> Void
+    @State private var state: CCVipResp? = nil
+    @State private var busy = false
+
+    var body: some View {
+        VStack(spacing: 0) {
+            CCPageHeader(title: "会员中心", onBack: onBack)
+            ScrollView {
+                VStack(spacing: 14) {
+                    headerCard
+                    plansSection
+                    benefitsSection
+                    historySection
+                }
+                .padding(.vertical, 12)
+            }
+        }
+        .background(CC.bg)
+        .task { await load() }
+    }
+
+    private var headerCard: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 10) {
+                Image(systemName: "crown.fill").font(.system(size: 22)).foregroundColor(.white)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(state?.vip?.active == true ? "CC 会员已开通" : "开通 CC 会员")
+                        .font(.system(size: 17, weight: .semibold)).foregroundColor(.white)
+                    Text(subtitle).font(.system(size: 12)).foregroundColor(.white.opacity(0.85))
+                }
+                Spacer()
+            }
+            HStack(spacing: 14) {
+                metric("漫游", (state?.vip?.active == true) ? "7 天" : "3 天")
+                metric("会员卡", "\(state?.cardCount ?? 0) 张")
+                metric("零钱", String(format: "¥%.2f", state?.balance ?? 0))
+            }
+        }
+        .padding(16)
+        .background(LinearGradient(colors: [CC.gold2, CC.gold1], startPoint: .topLeading, endPoint: .bottomTrailing))
+        .clipShape(RoundedRectangle(cornerRadius: CC.rLg, style: .continuous))
+        .padding(.horizontal, 12)
+    }
+
+    private var subtitle: String {
+        if state?.vip?.active == true {
+            if let exp = state?.vip?.expireAt { return "有效期至 \(CCTime.full(exp))" }
+            return "专属会员标 · 炫彩昵称 · 7 天漫游"
+        }
+        return "开通后解锁专属标识、7 天漫游与炫彩昵称"
+    }
+
+    private func metric(_ title: String, _ value: String) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(title).font(.system(size: 10)).foregroundColor(.white.opacity(0.8))
+            Text(value).font(.system(size: 14, weight: .semibold)).foregroundColor(.white)
+        }
+    }
+
+    private var plansSection: some View {
+        CCGroup(title: "开通 / 续费") {
+            let plans = state?.plans ?? []
+            if plans.isEmpty {
+                Text("暂无可购买的套餐").font(.system(size: 13)).foregroundColor(CC.text3)
+                    .frame(maxWidth: .infinity).padding(.vertical, 20)
+            }
+            ForEach(plans) { p in
+                HStack(spacing: 12) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(p.name ?? "\(p.months ?? 1) 个月")
+                            .font(.system(size: 15, weight: .medium)).foregroundColor(CC.text)
+                        if let n = p.note { Text(n).font(.system(size: 11)).foregroundColor(CC.text3) }
+                    }
+                    Spacer()
+                    Text(String(format: "¥%.2f", p.price ?? 0))
+                        .font(.system(size: 15, weight: .semibold)).foregroundColor(CC.gold2)
+                    Button("开通") { purchase(p) }
+                        .font(.system(size: 13, weight: .medium)).foregroundColor(.white)
+                        .padding(.horizontal, 12).frame(height: 30)
+                        .background(CC.green).clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
+                        .disabled(busy)
+                }
+                .padding(.horizontal, 14).frame(height: 62)
+                CCDivider()
+            }
+        }
+    }
+
+    private var benefitsSection: some View {
+        CCGroup(title: "会员权益") {
+            let items = state?.benefits ?? []
+            if items.isEmpty {
+                Text("漫游 7 天 · 专属会员标 · 炫彩昵称 · 会员特权")
+                    .font(.system(size: 13)).foregroundColor(CC.text3)
+                    .frame(maxWidth: .infinity).padding(.vertical, 18)
+            }
+            ForEach(Array(items.enumerated()), id: \.offset) { _, item in
+                HStack(spacing: 10) {
+                    Image(systemName: "checkmark.seal.fill")
+                        .font(.system(size: 13)).foregroundColor(CC.gold2)
+                    Text(LegalPage.flatten(item))
+                        .font(.system(size: 13)).foregroundColor(CC.text)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Spacer()
+                }
+                .padding(.horizontal, 14).padding(.vertical, 9)
+            }
+        }
+    }
+
+    private var historySection: some View {
+        Group {
+            if let h = state?.history, !h.isEmpty {
+                CCGroup(title: "开通记录") {
+                    ForEach(Array(h.prefix(20).enumerated()), id: \.offset) { _, item in
+                        Text(LegalPage.flatten(item))
+                            .font(.system(size: 12)).foregroundColor(CC.text2)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(.horizontal, 14).padding(.vertical, 8)
+                    }
+                }
+            }
+        }
+    }
+
+    private func load() async {
+        do { state = try await CCAPI.shared.vip() }
+        catch { engine.toast = error.localizedDescription }
+    }
+
+    private func purchase(_ p: CCVipPlan) {
+        busy = true
+        Task {
+            do {
+                _ = try await CCAPI.shared.call("/vip/purchase", method: "POST",
+                                                body: ["id": p.id, "planId": p.id], as: CCEmpty.self)
+                await load()
+                engine.toast = "开通成功"
+            } catch { engine.toast = error.localizedDescription }
+            busy = false
+        }
+    }
+}
+
+// MARK: - 钱包
+
+@MainActor
+struct WalletPage: View {
+    @EnvironmentObject private var engine: SyncEngine
+    var onBack: () -> Void
+    @State private var balance: Double = 0
+    @State private var txns: [CCWalletTxn] = []
+    @State private var loading = true
+
+    var body: some View {
+        VStack(spacing: 0) {
+            CCPageHeader(title: "钱包", onBack: onBack)
+            ScrollView {
+                VStack(spacing: 14) {
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text("零钱余额").font(.system(size: 12)).foregroundColor(CC.text3)
+                        Text(String(format: "¥%.2f", balance))
+                            .font(.system(size: 30, weight: .semibold)).foregroundColor(CC.text)
+                        Text("零钱由平台统一充值，不支持自行充值")
+                            .font(.system(size: 11)).foregroundColor(CC.text3)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(16).ccCard().padding(.horizontal, 12)
+
+                    CCGroup(title: "交易明细") {
+                        if txns.isEmpty {
+                            Text(loading ? "加载中…" : "暂无交易记录")
+                                .font(.system(size: 13)).foregroundColor(CC.text3)
+                                .frame(maxWidth: .infinity).padding(.vertical, 24)
+                        }
+                        ForEach(txns) { t in
+                            HStack(spacing: 12) {
+                                Image(systemName: t.isIncome ? "arrow.down.circle.fill" : "arrow.up.circle.fill")
+                                    .font(.system(size: 20))
+                                    .foregroundColor(t.isIncome ? CC.green : CC.danger)
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(t.note ?? (t.isIncome ? "收入" : "支出"))
+                                        .font(.system(size: 14)).foregroundColor(CC.text).lineLimit(1)
+                                    if let at = t.at {
+                                        Text(CCTime.full(at)).font(.system(size: 11)).foregroundColor(CC.text3)
+                                    }
+                                }
+                                Spacer()
+                                Text(String(format: "%@%.2f", t.isIncome ? "+" : "-", abs(t.amount ?? 0)))
+                                    .font(.system(size: 15, weight: .medium))
+                                    .foregroundColor(t.isIncome ? CC.green : CC.text)
+                            }
+                            .padding(.horizontal, 14).padding(.vertical, 10)
+                            CCDivider()
+                        }
+                    }
+                }
+                .padding(.vertical, 12)
+            }
+        }
+        .background(CC.bg)
+        .task {
+            do {
+                let r = try await CCAPI.shared.wallet()
+                balance = r.balance ?? 0
+                txns = r.transactions ?? []
+            } catch { engine.toast = error.localizedDescription }
+            loading = false
+        }
+    }
+}
+
+// MARK: - 附近的人
+
+@MainActor
+struct NearbyPage: View {
+    @EnvironmentObject private var engine: SyncEngine
+    @EnvironmentObject private var nav: CCNav
+    var onBack: () -> Void
+    @StateObject private var loc = CCLocator()
+    @State private var near: [CCNearbyUser] = []
+    @State private var cityList: [CCNearbyUser] = []
+    @State private var city = ""
+    @State private var loading = false
+
+    var body: some View {
+        VStack(spacing: 0) {
+            CCPageHeader(title: "附近的人", subtitle: city.isEmpty ? nil : city, onBack: onBack) {
+                Button { Task { await load() } } label: {
+                    Image(systemName: "location.circle").font(.system(size: 17)).foregroundColor(CC.text)
+                }
+            }
+            ScrollView {
+                VStack(spacing: 14) {
+                    if loc.denied {
+                        CCGroup(footer: "在系统设置里允许 CC 使用定位后，才能看到附近的人") {
+                            CCRow(icon: "location.slash", iconColor: CC.danger, title: "未获得定位权限",
+                                  subtitle: "点这里去系统设置", chevron: true) {
+                                if let url = URL(string: UIApplication.openSettingsURLString) {
+                                    UIApplication.shared.open(url)
+                                }
+                            }
+                        }
+                    }
+                    if !near.isEmpty {
+                        CCGroup(title: "附近") {
+                            ForEach(near) { u in userRow(u) }
+                        }
+                    }
+                    if !cityList.isEmpty {
+                        CCGroup(title: "同城") {
+                            ForEach(cityList) { u in userRow(u) }
+                        }
+                    }
+                    if near.isEmpty && cityList.isEmpty {
+                        Text(loading ? "正在定位…" : "附近暂时没人，或者还没开放定位")
+                            .font(.system(size: 13)).foregroundColor(CC.text3).padding(.top, 40)
+                    }
+                }
+                .padding(.vertical, 12)
+            }
+        }
+        .background(CC.bg)
+        .task {
+            loc.onUpdate = { lat, lon in
+                Task {
+                    try? await CCAPI.shared.reportGeo(lat: lat, lon: lon, city: nil)
+                    await load(lat: lat, lon: lon)
+                }
+            }
+            loc.start()
+        }
+    }
+
+    private func userRow(_ u: CCNearbyUser) -> some View {
+        Button { nav.push(.profile(u.id)) } label: {
+            HStack(spacing: 12) {
+                CCAvatar(url: u.avatarImage, name: u.name, size: 42)
+                VStack(alignment: .leading, spacing: 2) {
+                    HStack(spacing: 5) {
+                        Text(u.name).font(.system(size: 15)).foregroundColor(CC.text)
+                        if u.official == true { CCOfficialTag() }
+                    }
+                    Text(u.signature?.isEmpty == false ? (u.signature ?? "") : "这个人很懒")
+                        .font(.system(size: 11)).foregroundColor(CC.text3).lineLimit(1)
+                }
+                Spacer()
+                if let d = u.dist {
+                    Text(d < 1000 ? "\(d)m" : String(format: "%.1fkm", Double(d) / 1000))
+                        .font(.system(size: 11)).foregroundColor(CC.text3)
+                }
+            }
+            .padding(.horizontal, 14).frame(height: 60)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(CCRowButtonStyle())
+    }
+
+    private func load(lat: Double? = nil, lon: Double? = nil) async {
+        guard let la = lat ?? loc.lastLat, let lo = lon ?? loc.lastLon else { return }
+        loading = true
+        do {
+            let r = try await CCAPI.shared.nearby(lat: la, lon: lo)
+            near = r.near ?? []
+            cityList = r.cityList ?? []
+            city = r.city ?? ""
+        } catch { engine.toast = error.localizedDescription }
+        loading = false
+    }
+}
+
+/// 一次性定位（回调统一回主线程）
+final class CCLocator: NSObject, ObservableObject, CLLocationManagerDelegate {
+    @Published var denied = false
+    @Published var lastLat: Double?
+    @Published var lastLon: Double?
+    var onUpdate: ((Double, Double) -> Void)?
+    private let mgr = CLLocationManager()
+
+    func start() {
+        mgr.delegate = self
+        mgr.desiredAccuracy = kCLLocationAccuracyHundredMeters
+        let st = mgr.authorizationStatus
+        DispatchQueue.main.async { self.denied = (st == .denied || st == .restricted) }
+        if st == .denied || st == .restricted { return }
+        mgr.requestWhenInUseAuthorization()
+        mgr.requestLocation()
+    }
+
+    func locationManagerDidChangeAuthorization(_ manager: CLLocationManager) {
+        let st = manager.authorizationStatus
+        DispatchQueue.main.async {
+            self.denied = (st == .denied || st == .restricted)
+        }
+        if st == .authorizedWhenInUse || st == .authorizedAlways {
+            manager.requestLocation()
+        }
+    }
+
+    func locationManager(_ manager: CLLocationManager, didUpdateLocations locs: [CLLocation]) {
+        guard let l = locs.last else { return }
+        let la = l.coordinate.latitude
+        let lo = l.coordinate.longitude
+        DispatchQueue.main.async {
+            self.lastLat = la
+            self.lastLon = lo
+            self.onUpdate?(la, lo)
+        }
+    }
+
+    func locationManager(_ manager: CLLocationManager, didFailWithError error: Error) {}
+}
+
+// MARK: - 话题广场
+
+@MainActor
+struct TopicsPage: View {
+    @EnvironmentObject private var engine: SyncEngine
+    var onBack: () -> Void
+    @State private var topics: [CCTopic] = []
+    @State private var draft = ""
+    @State private var loading = true
+
+    var body: some View {
+        VStack(spacing: 0) {
+            CCPageHeader(title: "话题广场", subtitle: "一起聊点有意思的", onBack: onBack) {
+                Button { Task { await load() } } label: {
+                    Image(systemName: "arrow.clockwise").font(.system(size: 16)).foregroundColor(CC.text)
+                }
+            }
+            ScrollView {
+                LazyVStack(spacing: 12) {
+                    ForEach(topics) { t in
+                        VStack(alignment: .leading, spacing: 8) {
+                            HStack(spacing: 8) {
+                                CCAvatar(url: t.avatarImage, name: t.name ?? "用户", size: 32)
+                                Text(t.name ?? "用户").font(.system(size: 13)).foregroundColor(CC.text2)
+                                Spacer()
+                                if let at = t.at { Text(CCTime.short(at)).font(.system(size: 11)).foregroundColor(CC.text3) }
+                            }
+                            Text(t.text ?? "").font(.system(size: 15)).foregroundColor(CC.text)
+                                .fixedSize(horizontal: false, vertical: true)
+                            HStack(spacing: 18) {
+                                Button { like(t) } label: {
+                                    HStack(spacing: 4) {
+                                        Image(systemName: (t.liked == true) ? "heart.fill" : "heart")
+                                            .font(.system(size: 13))
+                                            .foregroundColor((t.liked == true) ? CC.danger : CC.text3)
+                                        Text("\(t.likes ?? 0)").font(.system(size: 12)).foregroundColor(CC.text3)
+                                    }
+                                }
+                                if let r = t.replies {
+                                    HStack(spacing: 4) {
+                                        Image(systemName: "bubble.right").font(.system(size: 12)).foregroundColor(CC.text3)
+                                        Text("\(r)").font(.system(size: 12)).foregroundColor(CC.text3)
+                                    }
+                                }
+                                Spacer()
+                            }
+                        }
+                        .padding(12).ccCard().padding(.horizontal, 12)
+                    }
+                    if topics.isEmpty && !loading {
+                        Text("还没有话题，发一条试试").font(.system(size: 13)).foregroundColor(CC.text3).padding(.top, 40)
+                    }
+                }
+                .padding(.vertical, 12)
+            }
+            .background(CC.bg)
+
+            HStack(spacing: 8) {
+                TextField("发个话题…", text: $draft, axis: .vertical)
+                    .lineLimit(1...3).font(.system(size: 15))
+                    .padding(.horizontal, 10).padding(.vertical, 7)
+                    .background(CC.inputBg)
+                    .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                Button("发布") { publish() }
+                    .font(.system(size: 14, weight: .medium))
+                    .foregroundColor(draft.isEmpty ? CC.text3 : .white)
+                    .padding(.horizontal, 12).frame(height: 32)
+                    .background(draft.isEmpty ? CC.hover : CC.green)
+                    .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
+            }
+            .padding(10).background(.ultraThinMaterial)
+        }
+        .task { await load() }
+    }
+
+    private func load() async {
+        do { topics = try await CCAPI.shared.topics() }
+        catch { engine.toast = error.localizedDescription }
+        loading = false
+    }
+
+    private func publish() {
+        let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty else { return }
+        draft = ""
+        Task {
+            do {
+                _ = try await CCAPI.shared.postTopic(text)
+                await load()
+            } catch { engine.toast = error.localizedDescription }
+        }
+    }
+
+    private func like(_ t: CCTopic) {
+        Task {
+            do {
+                let r = try await CCAPI.shared.likeTopic(id: t.id)
+                if let i = topics.firstIndex(where: { $0.id == t.id }) {
+                    var copy = topics
+                    copy[i] = CCTopic(id: t.id, text: t.text, at: t.at, from: t.from, name: t.name,
+                                      avatar: t.avatar, avatarImage: t.avatarImage, vip: t.vip,
+                                      official: t.official, likes: r.likes ?? t.likes,
+                                      liked: r.liked ?? t.liked, replies: t.replies)
+                    topics = copy
+                }
+            } catch { engine.toast = error.localizedDescription }
+        }
+    }
+}
+
+// MARK: - 福利中心
+
+@MainActor
+struct WelfarePage: View {
+    @EnvironmentObject private var engine: SyncEngine
+    var onBack: () -> Void
+    @State private var w: CCWelfareResp? = nil
+    @State private var busy = false
+
+    private var checked: Bool { (w?.checkedToday ?? w?.checked) == true }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            CCPageHeader(title: "福利中心", onBack: onBack)
+            ScrollView {
+                VStack(spacing: 14) {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("每日签到").font(.system(size: 17, weight: .semibold)).foregroundColor(CC.text)
+                        Text("连续签到 \((w?.streak ?? 0)) 天，签到得零钱")
+                            .font(.system(size: 12)).foregroundColor(CC.text3)
+                        weekStrip
+                        Button {
+                            checkin()
+                        } label: {
+                            Text(checked ? "今天已签到" : "立即签到")
+                                .font(.system(size: 16, weight: .medium)).foregroundColor(.white)
+                                .frame(maxWidth: .infinity).frame(height: 44)
+                                .background(checked ? CC.text3 : CC.green)
+                                .clipShape(RoundedRectangle(cornerRadius: CC.rMd, style: .continuous))
+                        }
+                        .disabled(checked || busy)
+                    }
+                    .padding(16).ccCard().padding(.horizontal, 12)
+
+                    CCGroup(title: "会员特权") {
+                        CCRow(icon: "crown.fill", iconColor: CC.gold2, title: "会员漫游 7 天", subtitle: "普通用户 3 天")
+                        CCDivider()
+                        CCRow(icon: "sparkles", iconColor: CC.green, title: "专属会员标与炫彩昵称")
+                    }
+
+                    if let rules = w?.rules, !rules.isEmpty {
+                        CCGroup(title: "活动规则") {
+                            ForEach(rules, id: \.self) { r in
+                                Text(r).font(.system(size: 12)).foregroundColor(CC.text2)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                    .padding(.horizontal, 14).padding(.vertical, 7)
+                            }
+                        }
+                    }
+                }
+                .padding(.vertical, 12)
+            }
+        }
+        .background(CC.bg)
+        .task { await load() }
+    }
+
+    private var weekStrip: some View {
+        HStack(spacing: 6) {
+            ForEach(0..<7, id: \.self) { i in
+                let done = (w?.days ?? []).contains(i)
+                VStack(spacing: 4) {
+                    Text("\(i + 1)").font(.system(size: 12, weight: .semibold))
+                        .foregroundColor(done ? .white : CC.text3)
+                        .frame(width: 30, height: 30)
+                        .background(done ? CC.green : CC.hover)
+                        .clipShape(Circle())
+                    Text("天").font(.system(size: 9)).foregroundColor(CC.text3)
+                }
+                .frame(maxWidth: .infinity)
+            }
+        }
+        .padding(.vertical, 6)
+    }
+
+    private func load() async {
+        do { w = try await CCAPI.shared.welfare() }
+        catch { engine.toast = error.localizedDescription }
+    }
+
+    private func checkin() {
+        busy = true
+        Task {
+            do {
+                w = try await CCAPI.shared.welfareCheckin()
+                engine.toast = "签到成功"
+            } catch { engine.toast = error.localizedDescription }
+            busy = false
+        }
+    }
+}
+
+// MARK: - 小游戏
+
+@MainActor
+struct GamesPage: View {
+    @EnvironmentObject private var engine: SyncEngine
+    var onBack: () -> Void
+
+    private let games: [(String, String, String, String)] = [
+        ("五子棋", "五子连珠，先连成五子者胜", "circle.grid.3x3.fill", "gomoku"),
+        ("四子棋", "落子成四，斜线也算", "square.grid.3x3.fill", "connect4"),
+        ("黑白棋", "夹住对手棋子翻面，多者胜", "circle.lefthalf.filled", "othello"),
+    ]
+
+    var body: some View {
+        VStack(spacing: 0) {
+            CCPageHeader(title: "小游戏", subtitle: "五子棋、四子棋、黑白棋", onBack: onBack)
+            ScrollView {
+                VStack(spacing: 12) {
+                    ForEach(games.indices, id: \.self) { i in
+                        let g = games[i]
+                        HStack(spacing: 14) {
+                            Image(systemName: g.2)
+                                .font(.system(size: 22)).foregroundColor(.white)
+                                .frame(width: 46, height: 46)
+                                .background(LinearGradient(colors: [CC.green, CC.greenDark],
+                                                           startPoint: .topLeading, endPoint: .bottomTrailing))
+                                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                            VStack(alignment: .leading, spacing: 3) {
+                                Text(g.0).font(.system(size: 16, weight: .medium)).foregroundColor(CC.text)
+                                Text(g.1).font(.system(size: 11)).foregroundColor(CC.text3)
+                            }
+                            Spacer()
+                            Button("去对战") {
+                                engine.toast = "打开和好友的单聊，在「+」里发起对战"
+                            }
+                            .font(.system(size: 13, weight: .medium)).foregroundColor(CC.green)
+                        }
+                        .padding(14).ccCard().padding(.horizontal, 12)
+                    }
+                    Text("对战需要在和好友的单聊里发起邀请")
+                        .font(.system(size: 11)).foregroundColor(CC.text3).padding(.top, 6)
+                }
+                .padding(.vertical, 12)
+            }
+        }
+        .background(CC.bg)
+    }
+}
+
+// MARK: - 扫一扫 / 我的二维码
+
+@MainActor
+struct ScanPage: View {
+    @EnvironmentObject private var engine: SyncEngine
+    @EnvironmentObject private var nav: CCNav
+    var onBack: () -> Void
+
+    @State private var manual = ""
+    @State private var pickItem: PhotosPickerItem? = nil
+    @State private var result: String? = nil
+
+    private var account: String { engine.me?.account ?? "" }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            CCPageHeader(title: "扫一扫", onBack: onBack)
+            ScrollView {
+                VStack(spacing: 14) {
+                    ccCard
+                    CCGroup(title: "加好友") {
+                        HStack(spacing: 10) {
+                            TextField("输入对方 CC 号", text: $manual)
+                                .textFieldStyle(.plain).font(.system(size: 16))
+                                .keyboardType(.numberPad)
+                            Button("查找") { lookup() }
+                                .font(.system(size: 14, weight: .medium)).foregroundColor(CC.green)
+                                .disabled(manual.isEmpty)
+                        }
+                        .padding(.horizontal, 14).frame(height: 52)
+                        CCDivider()
+                        PhotosPicker(selection: $pickItem, matching: .images) {
+                            HStack {
+                                Image(systemName: "photo.on.rectangle").foregroundColor(CC.text2).frame(width: 26)
+                                Text("从相册选二维码").font(.system(size: 16)).foregroundColor(CC.text)
+                                Spacer()
+                                Image(systemName: "chevron.right").font(.system(size: 13))
+                                    .foregroundColor(CC.text3)
+                            }
+                            .padding(.horizontal, 14).frame(height: 52)
+                        }
+                    }
+                    if let result {
+                        Text(result).font(.system(size: 12)).foregroundColor(CC.text3)
+                            .multilineTextAlignment(.center).padding(.horizontal, 20)
+                    }
+                }
+                .padding(.vertical, 12)
+            }
+        }
+        .background(CC.bg)
+        .onChange(of: pickItem) { item in
+            guard let item else { return }
+            Task {
+                if let data = try? await item.loadTransferable(type: Data.self),
+                   let img = UIImage(data: data),
+                   let code = ScanPage.decodeQR(img) {
+                    result = "识别到：\(code)"
+                    if let acc = ScanPage.extractAccount(code) { manual = acc; lookup() }
+                } else {
+                    result = "这张图里没有识别到二维码"
+                }
+                pickItem = nil
+            }
+        }
+    }
+
+    private var ccCard: some View {
+        VStack(spacing: 10) {
+            CCAvatar(url: engine.me?.avatarImage, name: engine.me?.displayName ?? "我", size: 54)
+            Text(engine.me?.displayName ?? "我").font(.system(size: 16, weight: .medium)).foregroundColor(CC.text)
+            if let img = ScanPage.qrImage(text: "cc://user/\(account)") {
+                Image(uiImage: img).interpolation(.none).resizable()
+                    .frame(width: 180, height: 180)
+            }
+            Text("扫二维码，添加我为好友")
+                .font(.system(size: 11)).foregroundColor(CC.text3)
+        }
+        .padding(20).ccCard().padding(.horizontal, 12)
+    }
+
+    private func lookup() {
+        let q = manual.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !q.isEmpty else { return }
+        Task {
+            do {
+                let list = try await CCAPI.shared.searchUsers(account: q)
+                if let u = list.first { nav.push(.profile(u.id)) }
+                else { engine.toast = "没有找到这个 CC 号" }
+            } catch { engine.toast = error.localizedDescription }
+        }
+    }
+
+    static func qrImage(text: String) -> UIImage? {
+        guard let data = text.data(using: .utf8), let filter = CIFilter(name: "CIQRCodeGenerator") else { return nil }
+        filter.setValue(data, forKey: "inputMessage")
+        filter.setValue("M", forKey: "inputCorrectionLevel")
+        guard let out = filter.outputImage else { return nil }
+        let scaled = out.transformed(by: CGAffineTransform(scaleX: 10, y: 10))
+        let ctx = CIContext()
+        guard let cg = ctx.createCGImage(scaled, from: scaled.extent) else { return nil }
+        return UIImage(cgImage: cg)
+    }
+
+    static func decodeQR(_ image: UIImage) -> String? {
+        guard let cg = image.cgImage else { return nil }
+        let det = CIDetector(ofType: CIDetectorTypeQRCode, context: nil,
+                            options: [CIDetectorAccuracy: CIDetectorAccuracyHigh])
+        let features = det?.features(in: CIImage(cgImage: cg)) ?? []
+        for f in features {
+            if let q = f as? CIQRCodeFeature, let s = q.messageString { return s }
+        }
+        return nil
+    }
+
+    static func extractAccount(_ text: String) -> String? {
+        let digits = text.filter { $0.isNumber }
+        return digits.count >= 4 ? String(digits) : nil
+    }
+}
+
+// MARK: - 朋友圈
+
+@MainActor
+struct MomentsPage: View {
+    @EnvironmentObject private var engine: SyncEngine
+    var onBack: () -> Void
+    @State private var moments: [CCMoment] = []
+    @State private var draft = ""
+    @State private var composing = false
+    @State private var picks: [PhotosPickerItem] = []
+    @State private var loading = true
+
+    var body: some View {
+        VStack(spacing: 0) {
+            CCPageHeader(title: "朋友圈", onBack: onBack) {
+                Button { composing = true } label: {
+                    Image(systemName: "square.and.pencil").font(.system(size: 17)).foregroundColor(CC.text)
+                }
+            }
+            ScrollView {
+                LazyVStack(spacing: 0) {
+                    ForEach(moments) { m in
+                        MomentCard(moment: m, mine: m.from == engine.myId, onLike: { like(m) })
+                        Rectangle().fill(CC.line).frame(height: 0.5)
+                    }
+                    if moments.isEmpty && !loading {
+                        Text("还没有动态，发一条吧").font(.system(size: 13))
+                            .foregroundColor(CC.text3).padding(.top, 60)
+                    }
+                }
+            }
+            .background(CC.card)
+        }
+        .background(CC.bg)
+        .task { await load() }
+        .sheet(isPresented: $composing) { composer }
+    }
+
+    private var composer: some View {
+        NavigationStack {
+            VStack(spacing: 12) {
+                TextEditor(text: $draft)
+                    .frame(minHeight: 120)
+                    .padding(8)
+                    .overlay(RoundedRectangle(cornerRadius: 8).stroke(CC.line))
+                PhotosPicker(selection: $picks, maxSelectionCount: 9, matching: .images) {
+                    HStack {
+                        Image(systemName: "photo.badge.plus")
+                        Text(picks.isEmpty ? "添加图片" : "已选 \(picks.count) 张")
+                    }
+                    .font(.system(size: 14)).foregroundColor(CC.green)
+                }
+                Spacer()
+            }
+            .padding(16)
+            .navigationTitle("发表动态")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("取消") { composing = false; draft = ""; picks = [] }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("发布") { publish() }.disabled(draft.isEmpty && picks.isEmpty)
+                }
+            }
+        }
+        .presentationDetents([.medium, .large])
+    }
+
+    private func load() async {
+        do {
+            let page = try await CCAPI.shared.moments(limit: 30)
+            moments = page.moments
+        } catch { engine.toast = error.localizedDescription }
+        loading = false
+    }
+
+    private func like(_ m: CCMoment) {
+        Task {
+            do {
+                try await CCAPI.shared.likeMoment(id: m.id)
+                await load()
+            } catch { engine.toast = error.localizedDescription }
+        }
+    }
+
+    private func publish() {
+        Task {
+            var urls: [String] = []
+            for item in picks {
+                if let data = try? await item.loadTransferable(type: Data.self),
+                   let img = UIImage(data: data),
+                   let jpeg = img.jpegData(compressionQuality: 0.72),
+                   let up = try? await CCAPI.shared.uploadJPEG(jpeg) {
+                    urls.append(up.url)
+                }
+            }
+            do {
+                _ = try await CCAPI.shared.call("/moments", method: "POST",
+                                                body: ["text": draft, "images": urls], as: CCEmpty.self)
+                composing = false; draft = ""; picks = []
+                await load()
+            } catch { engine.toast = error.localizedDescription }
+        }
+    }
+}
+
+private struct MomentCard: View {
+    var moment: CCMoment
+    var mine: Bool
+    var onLike: () -> Void
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 10) {
+            CCAvatar(url: moment.fromAvatarImage, name: moment.fromName ?? "用户", size: 40)
+            VStack(alignment: .leading, spacing: 6) {
+                HStack(spacing: 5) {
+                    Text(moment.fromName ?? "用户")
+                        .font(.system(size: 14, weight: .medium)).foregroundColor(CC.text)
+                    if moment.vip == true { CCVIPTag(label: moment.vipLabel ?? "VIP") }
+                    if moment.official == true { CCOfficialTag(type: moment.officialType ?? "platform") }
+                }
+                if let t = moment.text, !t.isEmpty {
+                    Text(t).font(.system(size: 14.5)).foregroundColor(CC.text)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                if let imgs = moment.images, !imgs.isEmpty {
+                    LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 4), count: imgs.count == 1 ? 1 : 3),
+                              spacing: 4) {
+                        ForEach(imgs, id: \.self) { u in
+                            AsyncImage(url: URL(string: CCImageStore.absolute(u))) { phase in
+                                if let img = phase.image {
+                                    img.resizable().scaledToFill()
+                                } else { Rectangle().fill(CC.hover) }
+                            }
+                            .frame(height: imgs.count == 1 ? 170 : 92)
+                            .clipped()
+                            .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+                        }
+                    }
+                }
+                HStack(spacing: 14) {
+                    Text(CCTime.short(moment.at)).font(.system(size: 11)).foregroundColor(CC.text3)
+                    Spacer()
+                    Button(action: onLike) {
+                        HStack(spacing: 4) {
+                            Image(systemName: "heart")
+                                .font(.system(size: 12)).foregroundColor(CC.text3)
+                            Text("\(moment.likes?.count ?? 0)").font(.system(size: 11)).foregroundColor(CC.text3)
+                        }
+                    }
+                }
+                if let comments = moment.comments, !comments.isEmpty {
+                    VStack(alignment: .leading, spacing: 3) {
+                        ForEach(comments, id: \.id) { c in
+                            Text("\(c.name ?? "")：\(c.text ?? "")")
+                                .font(.system(size: 12)).foregroundColor(CC.text2)
+                        }
+                    }
+                    .padding(8)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(CC.hover)
+                    .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+                }
+            }
+        }
+        .padding(14)
+    }
+}

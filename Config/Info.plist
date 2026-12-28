@@ -48,6 +48,10 @@
 	<string>把聊天中的图片保存到你的相册</string>
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>选择相册中的图片用于聊天、头像和朋友圈</string>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>用于「附近的人」查看身边的人，位置只做模糊处理，不会精确展示</string>
+	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
+	<string>用于「附近的人」查看身边的人，位置只做模糊处理，不会精确展示</string>
 	<key>UIBackgroundModes</key>
 	<array>
 		<string>remote-notification</string>

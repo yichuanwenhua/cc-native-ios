@@ -1,106 +1,197 @@
 import SwiftUI
 
+/// 消息列表（对齐网页版 #listContainer 的会话流）
 @MainActor
-struct ConversationsView: View {
+struct SessionListView: View {
     @EnvironmentObject private var engine: SyncEngine
-    @State private var path: [String] = []
+    @EnvironmentObject private var nav: CCNav
+    @State private var keyword = ""
+    @State private var searching = false
+    @State private var searchHits: [CCSearchUser] = []
+
+    private var rows: [ConvRow] {
+        let list = engine.conversations
+        guard !keyword.isEmpty else { return list }
+        return list.filter { $0.title.localizedCaseInsensitiveContains(keyword) }
+    }
 
     var body: some View {
-        NavigationStack(path: $path) {
-            Group {
-                if engine.conversations.isEmpty {
-                    emptyState
-                } else {
-                    List {
-                        ForEach(engine.conversations) { conv in
-                            NavigationLink(value: conv.convId) {
-                                row(conv)
-                            }
-                            .listRowInsets(EdgeInsets(top: 8, leading: 14, bottom: 8, trailing: 14))
+        VStack(spacing: 0) {
+            header
+            if searching && !keyword.isEmpty {
+                searchResults
+            } else {
+                listBody
+            }
+        }
+        .background(CC.bg)
+    }
+
+    private var header: some View {
+        VStack(spacing: 8) {
+            HStack(spacing: 10) {
+                HStack(spacing: 6) {
+                    Image(systemName: "magnifyingglass")
+                        .font(.system(size: 13, weight: .medium))
+                        .foregroundColor(CC.text3)
+                    TextField("搜索", text: $keyword, onEditingChanged: { editing in
+                        searching = editing
+                        if !editing { searchHits = [] }
+                    })
+                    .textFieldStyle(.plain)
+                    .font(.system(size: 14))
+                    .onSubmit { runSearch() }
+                    .onChange(of: keyword) { v in
+                        if v.isEmpty { searchHits = [] }
+                    }
+                    if !keyword.isEmpty {
+                        Button { keyword = ""; searchHits = [] } label: {
+                            Image(systemName: "xmark.circle.fill")
+                                .font(.system(size: 13))
+                                .foregroundColor(CC.text3)
                         }
                     }
-                    .listStyle(.plain)
-                    .refreshable { await engine.deltaSync() }
+                }
+                .padding(.horizontal, 9)
+                .frame(height: 32)
+                .background(CC.hover)
+                .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+
+                Button { nav.push(.addFriend) } label: {
+                    Image(systemName: "person.badge.plus")
+                        .font(.system(size: 18, weight: .regular))
+                        .foregroundColor(CC.text)
+                        .frame(width: 32, height: 32)
                 }
             }
-            .navigationTitle("消息")
-            .toolbar {
-                ToolbarItem(placement: .navigationBarTrailing) { statusDot }
+            .padding(.horizontal, 12)
+            .padding(.top, 6)
+            .padding(.bottom, 4)
+        }
+        .background(.ultraThinMaterial)
+        .overlay(Rectangle().fill(CC.line).frame(height: 0.5), alignment: .bottom)
+    }
+
+    private var listBody: some View {
+        ScrollView {
+            LazyVStack(spacing: 0) {
+                ForEach(rows) { row in
+                    Button {
+                        engine.openConvId = row.convId
+                        engine.markRead(row.convId)
+                        engine.ensureConversation(convId: row.convId)
+                        if row.type == "direct" { engine.ensureMessages(row.convId) }
+                        nav.select(row.convId)
+                    } label: {
+                        SessionRow(row: row)
+                    }
+                    .buttonStyle(CCRowButtonStyle())
+                    .contextMenu {
+                        Button {
+                            Task { try? await CCAPI.shared.deleteConversation(row.convId) }
+                        } label: { Label("删除会话", systemImage: "trash") }
+                    }
+                }
+                if rows.isEmpty {
+                    VStack(spacing: 8) {
+                        Image(systemName: "bubble.left.and.bubble.right")
+                            .font(.system(size: 30, weight: .light)).foregroundColor(CC.text3)
+                        Text(keyword.isEmpty ? "还没有会话" : "没找到相关会话")
+                            .font(.system(size: 14)).foregroundColor(CC.text3)
+                    }
+                    .padding(.top, 80)
+                }
             }
-            .navigationDestination(for: String.self) { convId in
-                ChatView(convId: convId)
-            }
-            .onReceive(NotificationCenter.default.publisher(for: .ccOpenConversation)) { note in
-                if let conv = note.object as? String, !conv.isEmpty { path = [conv] }
-            }
-            .onAppear {
-                if let conv = PushManager.shared.pendingConvId, !conv.isEmpty {
-                    PushManager.shared.pendingConvId = nil
-                    path = [conv]
+            .padding(.bottom, 8)
+        }
+        .background(CC.card)
+        .refreshable { engine.refreshIfNeeded() }
+    }
+
+    private var searchResults: some View {
+        ScrollView {
+            LazyVStack(spacing: 0) {
+                ForEach(searchHits) { u in
+                    Button {
+                        nav.push(.profile(u.id))
+                    } label: {
+                        HStack(spacing: 12) {
+                            CCAvatar(url: u.avatarImage, name: u.nickname ?? u.account ?? "用户", size: 44)
+                            VStack(alignment: .leading, spacing: 3) {
+                                HStack(spacing: 5) {
+                                    Text(u.nickname ?? u.account ?? "用户")
+                                        .font(.system(size: 16)).foregroundColor(CC.text)
+                                    if u.official == true { CCOfficialTag() }
+                                }
+                                Text("CC号 \(u.account ?? "")")
+                                    .font(.system(size: 12)).foregroundColor(CC.text3)
+                            }
+                            Spacer()
+                        }
+                        .padding(.horizontal, 14).frame(height: 64)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(CCRowButtonStyle())
+                    CCDivider(inset: 70)
+                }
+                if searchHits.isEmpty {
+                    Text("输入 CC 号精确搜索")
+                        .font(.system(size: 14)).foregroundColor(CC.text3).padding(.top, 60)
                 }
             }
         }
+        .background(CC.card)
     }
 
-    private var statusDot: some View {
-        HStack(spacing: 5) {
-            Circle()
-                .fill(engine.connected ? Color.green : Color.orange)
-                .frame(width: 7, height: 7)
-            Text(engine.connected ? "在线" : "重连中")
-                .font(.system(size: 11))
-                .foregroundColor(.secondary)
+    private func runSearch() {
+        let q = keyword.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !q.isEmpty else { return }
+        Task {
+            do { searchHits = try await CCAPI.shared.searchUsers(account: q) }
+            catch { engine.toast = error.localizedDescription }
         }
     }
+}
 
-    private var emptyState: some View {
-        VStack(spacing: 12) {
-            Image(systemName: "bubble.left.and.bubble.right")
-                .font(.system(size: 40, weight: .light))
-                .foregroundColor(.secondary.opacity(0.5))
-            Text("还没有会话")
-                .font(.system(size: 15, weight: .medium))
-            Text("到「通讯录」用对方的 CC 号添加好友，就能开始聊天")
-                .font(.system(size: 12.5))
-                .foregroundColor(.secondary)
-                .multilineTextAlignment(.center)
-                .padding(.horizontal, 40)
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(Color(uiColor: .systemBackground))
-    }
+private struct SessionRow: View {
+    var row: ConvRow
 
-    private func row(_ conv: ConvRow) -> some View {
+    var body: some View {
         HStack(spacing: 12) {
-            ZStack(alignment: .bottomTrailing) {
-                CCAvatar(name: conv.title, imageURL: conv.peerAvatarImage,
-                         index: conv.peerAvatar, size: 48,
-                         square: conv.isGroup)
-                if conv.online && !conv.isGroup {
-                    Circle().fill(Color.green)
-                        .frame(width: 10, height: 10)
-                        .overlay(Circle().stroke(Color(uiColor: .systemBackground), lineWidth: 2))
+            ZStack(alignment: .topTrailing) {
+                CCAvatar(url: row.peerAvatarImage, name: row.title, size: 46)
+                if row.unread > 0 {
+                    CCBadge(count: row.unread).offset(x: 8, y: -6)
                 }
             }
-            VStack(alignment: .leading, spacing: 4) {
+            VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 5) {
-                    Text(conv.title).font(.system(size: 15.5, weight: .medium)).lineLimit(1)
-                    if conv.official { CCOfficialTag(type: "platform") }
-                    Spacer(minLength: 4)
-                    Text(CCTime.convText(conv.lastAt))
-                        .font(.system(size: 11))
-                        .foregroundColor(.secondary)
-                }
-                HStack(spacing: 6) {
-                    Text(conv.lastText.isEmpty ? " " : conv.lastText)
-                        .font(.system(size: 13))
-                        .foregroundColor(.secondary)
+                    Text(row.title)
+                        .font(.system(size: 16)).foregroundColor(CC.text)
                         .lineLimit(1)
+                    if row.official { CCOfficialTag() }
                     Spacer(minLength: 4)
-                    CCBadge(count: conv.unread)
+                    Text(CCTime.short(row.lastAt))
+                        .font(.system(size: 11)).foregroundColor(CC.text3)
                 }
+                Text(preview)
+                    .font(.system(size: 13)).foregroundColor(CC.text3).lineLimit(1)
             }
         }
-        .padding(.vertical, 2)
+        .padding(.horizontal, 14)
+        .frame(height: 68)
+        .contentShape(Rectangle())
+        .overlay(CCDivider(inset: 72), alignment: .bottom)
+    }
+
+    private var preview: String {
+        switch row.lastType {
+        case "image": return "[图片]"
+        case "voice": return "[语音]"
+        case "packet": return "[红包]"
+        case "transfer": return "[转账]"
+        case "game": return "[小游戏]"
+        default: return row.lastText
+        }
     }
 }

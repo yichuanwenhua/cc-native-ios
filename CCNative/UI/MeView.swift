@@ -1,169 +1,145 @@
 import SwiftUI
 import UIKit
 
+/// 我的：头像卡（CC 号可复制）→ 会员卡 → 钱包/卡包 → 设置
 @MainActor
 struct MeView: View {
     @EnvironmentObject private var engine: SyncEngine
-    @ObservedObject private var push = PushManager.shared
+    @EnvironmentObject private var nav: CCNav
+    @State private var showBalance = false
+    @State private var cardCount: Int = 0
 
-    @State private var showLogout = false
-    @State private var showAbout = false
-    @State private var showClear = false
-    @State private var msgCount = 0
-    @State private var cacheSize: Int64 = 0
+    private var me: CCUser? { engine.me }
 
     var body: some View {
-        NavigationStack {
-            List {
-                Section {
+        VStack(spacing: 0) {
+            HStack {
+                Text("我的").font(.system(size: 17, weight: .semibold)).foregroundColor(CC.text)
+                Spacer()
+                Button { nav.push(.settings) } label: {
+                    Image(systemName: "gearshape").font(.system(size: 18)).foregroundColor(CC.text)
+                        .frame(width: 32, height: 32)
+                }
+            }
+            .padding(.horizontal, 14)
+            .frame(height: CC.headH)
+            .background(.ultraThinMaterial)
+            .overlay(Rectangle().fill(CC.line).frame(height: 0.5), alignment: .bottom)
+
+            ScrollView {
+                VStack(spacing: 14) {
                     profileCard
-                        .listRowInsets(EdgeInsets(top: 14, leading: 16, bottom: 14, trailing: 16))
-                }
-
-                Section {
-                    CCRow(icon: "bell.badge", title: "消息通知", detail: push.statusText)
-                        .contentShape(Rectangle())
-                        .onTapGesture {
-                            if push.status == .notDetermined {
-                                Task { @MainActor in await push.requestPermission() }
-                            } else if let url = URL(string: UIApplication.openSettingsURLString) {
-                                UIApplication.shared.open(url, options: [:], completionHandler: nil)
-                            }
+                    vipCard
+                    CCGroup {
+                        CCRow(icon: "creditcard.fill", iconColor: CC.green, title: "钱包",
+                              subtitle: "零钱由平台统一充值", detail: showBalance ? money : "****") {
+                            nav.push(.wallet)
                         }
-                }
-
-                Section("本机数据") {
-                    CCRow(icon: "internaldrive", title: "聊天记录", detail: "\(msgCount) 条")
-                    CCRow(icon: "photo.stack", title: "图片缓存", detail: byteText(cacheSize))
-                        .contentShape(Rectangle())
-                        .onTapGesture { showClear = true }
-                    CCRow(icon: "server.rack", title: "接口地址", detail: CCConfig.base.replacingOccurrences(of: "https://", with: ""))
-                }
-
-                Section {
-                    CCRow(icon: "info.circle", title: "关于 CC", detail: "v\(CCConfig.appVersion)")
-                        .contentShape(Rectangle())
-                        .onTapGesture { showAbout = true }
-                    Button {
-                        showLogout = true
-                    } label: {
-                        HStack {
-                            Spacer()
-                            Text("退出登录").font(.system(size: 15)).foregroundColor(.red)
-                            Spacer()
+                        CCDivider()
+                        CCRow(icon: "rectangle.stack.fill", iconColor: CC.gold2, title: "卡包",
+                              subtitle: cardCount > 0 ? "会员卡 \(cardCount) 张" : "暂无") {
+                            nav.push(.vip)
                         }
-                        .padding(.vertical, 4)
                     }
-                }
-
-                Section {
-                    VStack(spacing: 4) {
-                        Link(destination: URL(string: "https://beian.miit.gov.cn/")!) {
-                            Text("鄂ICP备2025113322号-1").font(.system(size: 10.5)).foregroundColor(.secondary)
+                    CCGroup {
+                        CCRow(icon: "crown.fill", iconColor: CC.gold2,
+                              title: "会员服务",
+                              subtitle: (me?.isVIP ?? false) ? "已开通" : "未开通",
+                              detail: (me?.isVIP ?? false) ? "查看权益" : "去开通") {
+                            nav.push(.vip)
                         }
-                        Text("湖北熠川文化传媒有限公司").font(.system(size: 10.5)).foregroundColor(.secondary.opacity(0.8))
+                        CCDivider()
+                        CCRow(icon: "gearshape.fill", iconColor: CC.text2, title: "设置",
+                              subtitle: "账号安全 · 隐私") {
+                            nav.push(.settings)
+                        }
                     }
-                    .frame(maxWidth: .infinity)
-                    .listRowBackground(Color.clear)
+                    Text("CC \(CCConfig.appVersion)")
+                        .font(.system(size: 11)).foregroundColor(CC.text3)
+                        .frame(maxWidth: .infinity).padding(.bottom, 16)
                 }
+                .padding(.vertical, 12)
             }
-            .listStyle(.insetGrouped)
-            .navigationTitle("我的")
-            .onAppear {
-                msgCount = LocalDB.shared.messageCount()
-                cacheSize = CCImageStore.shared.diskSize()
-                push.refreshStatus()
-            }
-            .confirmationDialog("退出后本机聊天记录会保留在本地，重新登录还能看到", isPresented: $showLogout, titleVisibility: .visible) {
-                Button("退出登录", role: .destructive) { engine.logout() }
-                Button("取消", role: .cancel) {}
-            }
-            .confirmationDialog("清理后需要重新下载图片，文字聊天记录不受影响", isPresented: $showClear, titleVisibility: .visible) {
-                Button("清理图片缓存", role: .destructive) {
-                    CCImageStore.shared.clearDisk()
-                    cacheSize = CCImageStore.shared.diskSize()
-                }
-                Button("取消", role: .cancel) {}
-            }
-            .sheet(isPresented: $showAbout) { AboutSheet() }
         }
+        .background(CC.bg)
+        .task { await refresh() }
+    }
+
+    private var money: String {
+        let b = me?.balance ?? 0
+        return String(format: "¥%.2f", b)
     }
 
     private var profileCard: some View {
-        HStack(spacing: 14) {
-            CCAvatar(name: engine.me?.displayName ?? "我",
-                     imageURL: engine.me?.avatarImage ?? "",
-                     index: engine.me?.avatar ?? 0, size: 62)
-            VStack(alignment: .leading, spacing: 5) {
-                HStack(spacing: 6) {
-                    Text(engine.me?.displayName ?? "未登录")
-                        .font(.system(size: 18, weight: .semibold))
-                    if engine.me?.isOfficialAccount == true {
-                        CCOfficialTag(type: engine.me?.officialTypeValue ?? "platform")
+        Button { nav.push(.profile(engine.myId)) } label: {
+            HStack(spacing: 14) {
+                CCAvatar(url: me?.avatarImage, name: me?.displayName ?? "我", size: 62, radius: 12)
+                VStack(alignment: .leading, spacing: 5) {
+                    HStack(spacing: 6) {
+                        Text(me?.displayName ?? "未登录")
+                            .font(.system(size: 19, weight: .semibold)).foregroundColor(CC.text)
+                        if me?.isVIP == true { CCVIPTag() }
+                        if me?.isOfficialAccount == true { CCOfficialTag(type: me?.officialTypeValue ?? "platform") }
                     }
-                    if engine.me?.isVIP == true { CCVIPTag() }
-                }
-                Text("CC 号 \(engine.me?.account ?? "-")")
-                    .font(.system(size: 12.5, design: .rounded))
-                    .foregroundColor(.secondary)
-                if let s = engine.me?.signature, !s.isEmpty {
-                    Text(s).font(.system(size: 12)).foregroundColor(.secondary).lineLimit(2)
-                }
-            }
-            Spacer()
-        }
-    }
-
-    private func byteText(_ bytes: Int64) -> String {
-        if bytes < 1024 { return "\(bytes) B" }
-        if bytes < 1024 * 1024 { return String(format: "%.0f KB", Double(bytes) / 1024) }
-        return String(format: "%.1f MB", Double(bytes) / 1024 / 1024)
-    }
-}
-
-@MainActor
-struct AboutSheet: View {
-    @Environment(\.dismiss) private var dismiss
-
-    var body: some View {
-        NavigationStack {
-            List {
-                Section {
-                    VStack(spacing: 10) {
-                        ZStack {
-                            RoundedRectangle(cornerRadius: 20, style: .continuous)
-                                .fill(CCTheme.brandDeep)
-                                .frame(width: 72, height: 72)
-                            Text("CC").font(.system(size: 30, weight: .heavy, design: .rounded)).foregroundColor(.white)
+                    Button {
+                        UIPasteboard.general.string = me?.account
+                        engine.toast = "CC 号已复制"
+                    } label: {
+                        HStack(spacing: 4) {
+                            Text("CC号 \(me?.account ?? "")")
+                                .font(.system(size: 12)).foregroundColor(CC.text3)
+                            Image(systemName: "doc.on.doc").font(.system(size: 10)).foregroundColor(CC.text3)
                         }
-                        Text("CC 即时通讯").font(.system(size: 16, weight: .semibold))
-                        Text("原生 iOS 版 v\(CCConfig.appVersion)")
-                            .font(.system(size: 12)).foregroundColor(.secondary)
                     }
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 12)
-                    .listRowBackground(Color.clear)
+                    Text(me?.signature?.isEmpty == false ? (me?.signature ?? "") : "编辑签名")
+                        .font(.system(size: 12)).foregroundColor(CC.text3).lineLimit(1)
                 }
-                Section {
-                    Text("消息、图片与聊天记录优先保存在本机，服务器只保留平台的漫游窗口；打开 App 时先显示本地内容，再后台补差量，所以不会像网页那样每次重新加载。")
-                        .font(.system(size: 13))
-                        .lineSpacing(3)
-                }
-                Section {
-                    Link("隐私保护指引", destination: URL(string: CCConfig.base + "/legal")!)
-                    Link(destination: URL(string: "https://beian.miit.gov.cn/")!) {
-                        Text("鄂ICP备2025113322号-1")
-                    }
-                }
+                Spacer(minLength: 4)
+                Image(systemName: "qrcode")
+                    .font(.system(size: 18)).foregroundColor(CC.text3)
+                    .padding(6)
             }
-            .listStyle(.insetGrouped)
-            .navigationTitle("关于")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .navigationBarTrailing) {
-                    Button("完成") { dismiss() }
-                }
-            }
+            .padding(14)
+            .ccCard()
+            .padding(.horizontal, 12)
         }
+        .buttonStyle(CCRowButtonStyle())
+    }
+
+    private var vipCard: some View {
+        Button { nav.push(.vip) } label: {
+            HStack(spacing: 12) {
+                ZStack {
+                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                        .fill(CC.vipGold).frame(width: 34, height: 34)
+                    Image(systemName: "crown.fill").font(.system(size: 15)).foregroundColor(.white)
+                }
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(me?.isVIP == true ? "CC 会员" : "开通 CC 会员")
+                        .font(.system(size: 15, weight: .semibold)).foregroundColor(CC.text)
+                    Text(me?.isVIP == true ? "漫游 7 天 · 炫彩昵称 · 专属会员标" : "开通后解锁专属标识与 7 天漫游")
+                        .font(.system(size: 11)).foregroundColor(CC.text3)
+                }
+                Spacer()
+                Text(me?.isVIP == true ? "查看权益" : "去开通")
+                    .font(.system(size: 13, weight: .medium)).foregroundColor(CC.gold2)
+            }
+            .padding(14)
+            .background(
+                LinearGradient(colors: [CC.gold1.opacity(0.22), CC.gold2.opacity(0.10)],
+                               startPoint: .topLeading, endPoint: .bottomTrailing)
+            )
+            .clipShape(RoundedRectangle(cornerRadius: CC.rLg, style: .continuous))
+            .padding(.horizontal, 12)
+        }
+        .buttonStyle(CCRowButtonStyle())
+    }
+
+    private func refresh() async {
+        if let b = try? await CCAPI.shared.bootstrap() {
+            engine.reloadLocal()
+            if let cards = b.cardCount { cardCount = cards }
+        }
+        if let v = try? await CCAPI.shared.vip(), let c = v.cardCount { cardCount = c }
     }
 }

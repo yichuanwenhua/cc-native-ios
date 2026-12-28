@@ -1,190 +1,88 @@
 import SwiftUI
 
+/// 发现页：顶部两张主入口卡（朋友圈 / 同频聊天）+ 入口列表，文案与网页版逐字一致
 @MainActor
 struct DiscoverView: View {
-    var body: some View {
-        NavigationStack {
-            List {
-                Section {
-                    NavigationLink {
-                        MomentsView()
-                    } label: {
-                        entry(icon: "circle.dotted", title: "朋友圈", tint: CCTheme.brand)
-                    }
-                    NavigationLink {
-                        SquareView()
-                    } label: {
-                        entry(icon: "antenna.radiowaves.left.and.right", title: "同频聊天", tint: CCTheme.emerald)
-                    }
-                }
-            }
-            .listStyle(.insetGrouped)
-            .navigationTitle("发现")
-        }
-    }
-
-    private func entry(icon: String, title: String, tint: Color) -> some View {
-        HStack(spacing: 12) {
-            Image(systemName: icon)
-                .font(.system(size: 16, weight: .medium))
-                .foregroundColor(tint)
-                .frame(width: 26)
-            Text(title).font(.system(size: 15.5))
-        }
-        .padding(.vertical, 4)
-    }
-}
-
-// MARK: - 朋友圈
-
-@MainActor
-struct MomentsView: View {
-    @State private var items: [CCMoment] = []
-    @State private var loading = false
-    @State private var hasMore = true
+    @EnvironmentObject private var nav: CCNav
+    @EnvironmentObject private var engine: SyncEngine
 
     var body: some View {
-        ScrollView {
-            LazyVStack(spacing: 0) {
-                ForEach(items) { m in
-                    MomentCard(moment: m) {
-                        Task { @MainActor in await like(m) }
-                    }
-                    .padding(.horizontal, 16)
-                    .padding(.vertical, 14)
-                    Divider().padding(.leading, 16)
-                }
-                if hasMore && !items.isEmpty {
-                    Button {
-                        Task { @MainActor in await loadMore() }
-                    } label: {
-                        Text(loading ? "加载中…" : "加载更早的动态")
-                            .font(.system(size: 12.5))
-                            .foregroundColor(.secondary)
-                            .padding(.vertical, 16)
-                    }
-                }
-                if items.isEmpty && !loading {
-                    VStack(spacing: 8) {
-                        Image(systemName: "photo.on.rectangle").font(.system(size: 34, weight: .light)).foregroundColor(.secondary.opacity(0.5))
-                        Text("还没有动态").font(.system(size: 14)).foregroundColor(.secondary)
-                    }
-                    .padding(.top, 80)
-                }
-            }
-        }
-        .background(Color(uiColor: .systemBackground))
-        .navigationTitle("朋友圈")
-        .navigationBarTitleDisplayMode(.inline)
-        .refreshable { await load(reset: true) }
-        .task { @MainActor in if items.isEmpty { await load(reset: true) } }
-        .onReceive(NotificationCenter.default.publisher(for: .ccSquareChanged)) { _ in }
-    }
-
-    private func load(reset: Bool) async {
-        if loading { return }
-        loading = true
-        do {
-            let before = reset ? nil : items.last?.at
-            let page = try await CCAPI.shared.moments(before: before, limit: 20)
-            if reset { items = page.moments } else { items += page.moments }
-            hasMore = page.hasMore ?? false
-        } catch {
-            hasMore = false
-        }
-        loading = false
-    }
-
-    private func loadMore() async { await load(reset: false) }
-
-    private func like(_ m: CCMoment) async {
-        try? await CCAPI.shared.likeMoment(id: m.id)
-        await load(reset: true)
-    }
-}
-
-@MainActor
-struct MomentCard: View {
-    let moment: CCMoment
-    let onLike: () -> Void
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(alignment: .top, spacing: 10) {
-                CCAvatar(name: moment.fromName ?? "用户",
-                         imageURL: moment.fromAvatarImage ?? "",
-                         index: moment.fromAvatar ?? 0, size: 40)
-                VStack(alignment: .leading, spacing: 3) {
-                    HStack(spacing: 5) {
-                        Text(moment.fromName ?? "用户").font(.system(size: 14.5, weight: .semibold))
-                        if moment.vip == true { CCVIPTag() }
-                        if moment.official == true { CCOfficialTag(type: moment.officialType ?? "platform") }
-                    }
-                    if let t = moment.text, !t.isEmpty {
-                        Text(t)
-                            .font(.system(size: 14.5))
-                            .lineSpacing(3)
-                            .textSelection(.enabled)
-                    }
-                }
-                Spacer(minLength: 0)
-            }
-
-            if let imgs = moment.images, !imgs.isEmpty {
-                imageGrid(imgs)
-            }
-
-            HStack(spacing: 14) {
-                Text(CCTime.momentText(moment.at))
-                    .font(.system(size: 11))
-                    .foregroundColor(.secondary)
+        VStack(spacing: 0) {
+            HStack {
+                Text("发现").font(.system(size: 17, weight: .semibold)).foregroundColor(CC.text)
                 Spacer()
-                Button(action: onLike) {
-                    HStack(spacing: 4) {
-                        Image(systemName: (moment.likes?.isEmpty == false) ? "heart.fill" : "heart")
-                            .font(.system(size: 12))
-                        Text((moment.likes?.count ?? 0) > 0 ? "\(moment.likes?.count ?? 0)" : "赞")
-                            .font(.system(size: 12))
-                    }
-                    .foregroundColor((moment.likes?.isEmpty == false) ? .red : .secondary)
-                }
-                .buttonStyle(.plain)
-                HStack(spacing: 4) {
-                    Image(systemName: "bubble.right").font(.system(size: 12))
-                    Text("\(moment.comments?.count ?? 0)").font(.system(size: 12))
-                }
-                .foregroundColor(.secondary)
             }
-            .padding(.leading, 50)
+            .padding(.horizontal, 14)
+            .frame(height: CC.headH)
+            .background(.ultraThinMaterial)
+            .overlay(Rectangle().fill(CC.line).frame(height: 0.5), alignment: .bottom)
 
-            if let comments = moment.comments, !comments.isEmpty {
-                VStack(alignment: .leading, spacing: 5) {
-                    ForEach(Array(comments.enumerated()), id: \.offset) { _, c in
-                        (Text(c.name ?? "用户").font(.system(size: 12.5, weight: .medium))
-                         + Text("：\(c.text ?? "")").font(.system(size: 12.5)))
-                            .foregroundColor(.primary)
+            ScrollView {
+                VStack(spacing: 14) {
+                    HStack(spacing: 10) {
+                        heroCard(title: "朋友圈", subtitle: "看看好友最近的动态",
+                                 icon: "photo.on.rectangle.angled", tint: Color(red: 0.36, green: 0.62, blue: 0.98)) {
+                            nav.push(.moments)
+                        }
+                        heroCard(title: "同频聊天", subtitle: "全平台的人都在这里，随时开聊",
+                                 icon: "dot.radiowaves.left.and.right", tint: CC.green) {
+                            nav.push(.square)
+                        }
                     }
+                    .padding(.horizontal, 12)
+                    .padding(.top, 12)
+
+                    CCGroup {
+                        CCRow(icon: "location.circle.fill", iconColor: Color(red: 0.36, green: 0.62, blue: 0.98),
+                              title: "附近的人", subtitle: "看看身边谁也在用 CC") { nav.push(.nearby) }
+                        CCDivider()
+                        CCRow(icon: "gamecontroller.fill", iconColor: Color(red: 0.62, green: 0.45, blue: 0.9),
+                              title: "小游戏", subtitle: "五子棋、四子棋、黑白棋") { nav.push(.games) }
+                        CCDivider()
+                        CCRow(icon: "gift.fill", iconColor: CC.gold2,
+                              title: "福利活动", subtitle: "每日签到、新人礼包、会员特权") { nav.push(.welfare) }
+                        CCDivider()
+                        CCRow(icon: "qrcode.viewfinder", iconColor: CC.green,
+                              title: "扫一扫", subtitle: "扫二维码加好友、亮出我的码") { nav.push(.scan) }
+                        CCDivider()
+                        CCRow(icon: "text.bubble.fill", iconColor: Color(red: 0.93, green: 0.53, blue: 0.3),
+                              title: "话题广场", subtitle: "一起聊点有意思的") { nav.push(.topics) }
+                    }
+
+                    Text("更多功能陆续上线")
+                        .font(.system(size: 12)).foregroundColor(CC.text3)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 14)
                 }
-                .padding(10)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background(Color(uiColor: .secondarySystemBackground))
-                .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
-                .padding(.leading, 50)
             }
         }
+        .background(CC.bg)
     }
 
-    private func imageGrid(_ imgs: [String]) -> some View {
-        let columns = imgs.count == 1
-            ? [GridItem(.flexible())]
-            : [GridItem(.flexible(), spacing: 4), GridItem(.flexible(), spacing: 4), GridItem(.flexible(), spacing: 4)]
-        return LazyVGrid(columns: columns, spacing: 4) {
-            ForEach(imgs.prefix(9), id: \.self) { u in
-                CCAsyncImage(urlString: u)
-                    .frame(height: imgs.count == 1 ? 220 : 96)
-                    .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+    private func heroCard(title: String, subtitle: String, icon: String, tint: Color,
+                          action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            VStack(alignment: .leading, spacing: 8) {
+                HStack {
+                    Image(systemName: icon)
+                        .font(.system(size: 20, weight: .semibold))
+                        .foregroundColor(.white)
+                        .frame(width: 36, height: 36)
+                        .background(tint)
+                        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                    Spacer()
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundColor(CC.text3)
+                }
+                Text(title).font(.system(size: 15, weight: .semibold)).foregroundColor(CC.text)
+                Text(subtitle).font(.system(size: 11)).foregroundColor(CC.text3)
+                    .lineLimit(2).fixedSize(horizontal: false, vertical: true)
             }
+            .padding(12)
+            .frame(maxWidth: .infinity, minHeight: 110, alignment: .topLeading)
+            .ccCard(radius: CC.rLg)
         }
-        .padding(.leading, 50)
+        .buttonStyle(CCRowButtonStyle())
     }
 }

@@ -1,15 +1,68 @@
 import SwiftUI
 
+// MARK: - 导航状态
+
+enum CCTab: String, CaseIterable, Identifiable {
+    case chat, contacts, discover, me
+    var id: String { rawValue }
+    var title: String {
+        switch self {
+        case .chat: return "消息"
+        case .contacts: return "通讯录"
+        case .discover: return "发现"
+        case .me: return "我的"
+        }
+    }
+    var icon: String { CCIcon.tab(rawValue) }
+    var iconFill: String { CCIcon.tabFilled(rawValue) }
+}
+
+enum CCDest: Hashable {
+    case chat(String)
+    case profile(String)
+    case settings
+    case vip
+    case wallet
+    case nearby
+    case topics
+    case welfare
+    case games
+    case scan
+    case square
+    case moments
+    case newFriends
+    case addFriend
+    case about
+    case legal(String)
+    case editProfile
+    case security
+}
+
+@MainActor
+final class CCNav: ObservableObject {
+    @Published var tab: CCTab = .chat
+    @Published var dest: CCDest?
+    @Published var conv: String?      // 宽屏右侧当前会话
+
+    func push(_ d: CCDest) { dest = d }
+    func back() { dest = nil }
+    func select(_ convId: String) { conv = convId; dest = .chat(convId) }
+}
+
+// MARK: - 根视图
+
 @MainActor
 struct RootView: View {
     @EnvironmentObject private var engine: SyncEngine
+    @StateObject private var nav = CCNav()
     @State private var loggedIn = CCAPI.token != nil
     @State private var showOnboarding = false
 
     var body: some View {
         ZStack {
             if loggedIn {
-                MainTabView()
+                MainShell()
+                    .environmentObject(nav)
                     .transition(.opacity)
             } else {
                 LoginView()
@@ -24,7 +77,7 @@ struct RootView: View {
                 .onAppear {
                     Task { @MainActor in
                         try? await Task.sleep(nanoseconds: 2_400_000_000)
-                        await MainActor.run { engine.toast = nil }
+                        engine.toast = nil
                     }
                 }
                 .allowsHitTesting(false)
@@ -41,40 +94,210 @@ struct RootView: View {
         }
         .sheet(isPresented: $showOnboarding) {
             PermissionOnboardingView()
-                .interactiveDismissDisabled(false)
         }
     }
 }
 
-// MARK: - 主框架
+// MARK: - 主框架：宽屏三栏 / 手机单栏
 
 @MainActor
-struct MainTabView: View {
+struct MainShell: View {
     @EnvironmentObject private var engine: SyncEngine
-    @State private var tab: Int = 0
+    @EnvironmentObject private var nav: CCNav
 
     var body: some View {
-        TabView(selection: $tab) {
-            ConversationsView()
-                .tabItem { Label("消息", systemImage: tab == 0 ? "bubble.left.and.bubble.right.fill" : "bubble.left.and.bubble.right") }
-                .badge(engine.unreadTotal)
-                .tag(0)
-
-            ContactsView()
-                .tabItem { Label("通讯录", systemImage: tab == 1 ? "person.2.fill" : "person.2") }
-                .tag(1)
-
-            DiscoverView()
-                .tabItem { Label("发现", systemImage: tab == 2 ? "safari.fill" : "safari") }
-                .tag(2)
-
-            MeView()
-                .tabItem { Label("我的", systemImage: tab == 3 ? "person.crop.circle.fill" : "person.crop.circle") }
-                .tag(3)
+        GeometryReader { geo in
+            let wide = geo.size.width >= 900
+            Group {
+                if wide {
+                    HStack(spacing: 0) {
+                        RailColumn()
+                        Rectangle().fill(CC.line).frame(width: 0.5)
+                        listColumn.frame(width: CC.sideW)
+                        Rectangle().fill(CC.line).frame(width: 0.5)
+                        detailPane
+                    }
+                } else {
+                    ZStack {
+                        VStack(spacing: 0) {
+                            listColumn
+                            BottomBar()
+                        }
+                        if nav.dest != nil {
+                            destView
+                                .transition(.asymmetric(
+                                    insertion: .move(edge: .trailing),
+                                    removal: .move(edge: .trailing)))
+                        }
+                    }
+                }
+            }
+            .background(CC.bg)
+            .onChange(of: engine.unreadTotal) { v in PushManager.shared.updateBadge(v) }
         }
-        .tint(CCTheme.brand)
-        .onChange(of: engine.unreadTotal) { newValue in
-            PushManager.shared.updateBadge(newValue)
+        .ignoresSafeArea(.keyboard, edges: .bottom)
+    }
+
+    @ViewBuilder private var listColumn: some View {
+        switch nav.tab {
+        case .chat: SessionListView()
+        case .contacts: ContactsView()
+        case .discover: DiscoverView()
+        case .me: MeView()
         }
+    }
+
+    @ViewBuilder private var detailPane: some View {
+        if let d = nav.dest {
+            let _ = d
+            destView
+        } else if let c = nav.conv {
+            ChatView(convId: c, onBack: { nav.conv = nil })
+        } else {
+            CCEmptyView(icon: "bubble.left.and.bubble.right", text: "选一个会话开始聊天")
+                .background(CC.chatBg)
+        }
+    }
+
+    @ViewBuilder private var destView: some View {
+        switch nav.dest {
+        case .chat(let convId):
+            ChatView(convId: convId, onBack: { nav.back() })
+        case .profile(let userId):
+            ProfilePage(userId: userId, onBack: { nav.back() })
+        case .settings:
+            SettingsPage(onBack: { nav.back() })
+        case .vip:
+            VipCenterPage(onBack: { nav.back() })
+        case .wallet:
+            WalletPage(onBack: { nav.back() })
+        case .nearby:
+            NearbyPage(onBack: { nav.back() })
+        case .topics:
+            TopicsPage(onBack: { nav.back() })
+        case .welfare:
+            WelfarePage(onBack: { nav.back() })
+        case .games:
+            GamesPage(onBack: { nav.back() })
+        case .scan:
+            ScanPage(onBack: { nav.back() })
+        case .square:
+            SquarePage(onBack: { nav.back() })
+        case .moments:
+            MomentsPage(onBack: { nav.back() })
+        case .newFriends:
+            NewFriendsPage(onBack: { nav.back() })
+        case .addFriend:
+            AddFriendPage(onBack: { nav.back() })
+        case .about:
+            AboutPage(onBack: { nav.back() })
+        case .legal(let kind):
+            LegalPage(kind: kind, onBack: { nav.back() })
+        case .editProfile:
+            EditProfilePage(onBack: { nav.back() })
+        case .security:
+            SecurityPage(onBack: { nav.back() })
+        case .none:
+            EmptyView()
+        }
+    }
+}
+
+// MARK: - 左侧竖栏（宽屏）
+
+@MainActor
+private struct RailColumn: View {
+    @EnvironmentObject private var engine: SyncEngine
+    @EnvironmentObject private var nav: CCNav
+
+    var body: some View {
+        VStack(spacing: 6) {
+            Button {
+                nav.tab = .me
+            } label: {
+                CCAvatar(url: engine.me?.avatarImage, name: engine.me?.displayName ?? "我", size: 38, radius: 8)
+                    .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous)
+                        .stroke(Color.white.opacity(0.18), lineWidth: 0.5))
+            }
+            .padding(.top, 18)
+            .padding(.bottom, 10)
+
+            ForEach(CCTab.allCases) { t in
+                Button {
+                    nav.tab = t
+                    nav.dest = nil
+                } label: {
+                    ZStack {
+                        RoundedRectangle(cornerRadius: 10, style: .continuous)
+                            .fill(nav.tab == t ? CC.green : Color.clear)
+                            .frame(width: 42, height: 42)
+                        Image(systemName: nav.tab == t ? t.iconFill : t.icon)
+                            .font(.system(size: 19))
+                            .foregroundColor(nav.tab == t ? .white : CC.railFg)
+                        if t == .chat && engine.unreadTotal > 0 {
+                            CCBadge(count: engine.unreadTotal)
+                                .offset(x: 15, y: -15)
+                        }
+                    }
+                }
+            }
+
+            Spacer()
+
+            Button {
+                let next: CCThemeMode
+                switch CCThemeStore.mode {
+                case .auto: next = .light
+                case .light: next = .dark
+                case .dark: next = .auto
+                }
+                CCThemeStore.mode = next
+            } label: {
+                Image(systemName: "circle.lefthalf.filled")
+                    .font(.system(size: 17))
+                    .foregroundColor(CC.railFg)
+                    .frame(width: 42, height: 42)
+            }
+            .padding(.bottom, 16)
+        }
+        .frame(width: CC.railW)
+        .background(CC.railBg.ignoresSafeArea())
+    }
+}
+
+// MARK: - 底部导航（手机）
+
+@MainActor
+private struct BottomBar: View {
+    @EnvironmentObject private var engine: SyncEngine
+    @EnvironmentObject private var nav: CCNav
+
+    var body: some View {
+        HStack(spacing: 0) {
+            ForEach(CCTab.allCases) { t in
+                Button {
+                    nav.tab = t
+                } label: {
+                    VStack(spacing: 3) {
+                        ZStack {
+                            Image(systemName: nav.tab == t ? t.iconFill : t.icon)
+                                .font(.system(size: 21))
+                                .foregroundColor(nav.tab == t ? CC.green : CC.text3)
+                            if t == .chat && engine.unreadTotal > 0 {
+                                CCBadge(count: engine.unreadTotal).offset(x: 13, y: -9)
+                            }
+                        }
+                        Text(t.title)
+                            .font(.system(size: 10.5))
+                            .foregroundColor(nav.tab == t ? CC.green : CC.text3)
+                    }
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 52)
+                }
+            }
+        }
+        .padding(.bottom, 2)
+        .background(.ultraThinMaterial)
+        .overlay(Rectangle().fill(CC.line).frame(height: 0.5), alignment: .top)
     }
 }

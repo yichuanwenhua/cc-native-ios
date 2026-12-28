@@ -1,381 +1,326 @@
 import SwiftUI
 import PhotosUI
-import UIKit
 
+/// 聊天页：气泡配色/输入栏按钮与网页版一致
 @MainActor
 struct ChatView: View {
-    let convId: String
-
     @EnvironmentObject private var engine: SyncEngine
-    @State private var rows: [MsgRow] = []
-    @State private var input = ""
-    @State private var sending = false
-    @State private var pickItem: PhotosPickerItem?
-    @State private var fullImage: UIImage?
-    @State private var title = "聊天"
-    @State private var loadingOlder = false
-    @State private var noMore = false
-    @FocusState private var focused: Bool
+    @EnvironmentObject private var nav: CCNav
+    var convId: String
+    var onBack: () -> Void
 
-    private var isGroup: Bool { convId.hasPrefix("g:") }
+    @State private var draft = ""
+    @State private var rows: [MsgRow] = []
+    @State private var showEmoji = false
+    @State private var showAttach = false
+    @State private var pickerItem: PhotosPickerItem? = nil
+    @State private var sending = false
+    @State private var peer: CCUser? = nil
+    @State private var showInfo = false
+
+    private var title: String {
+        if let t = LocalDB.shared.convTitle(convId), !t.isEmpty { return t }
+        if convId.hasPrefix("d:") {
+            let parts = convId.dropFirst(2).split(separator: ":").map(String.init)
+            if let p = parts.first(where: { $0 != engine.myId }),
+               let f = engine.friends.first(where: { $0.id == p }) { return f.displayName }
+        }
+        return "聊天"
+    }
+
+    private var subtitle: String {
+        if convId.hasPrefix("g:") { return "群聊" }
+        if let p = peer { return p.onlineNow ? "在线" : "离线" }
+        return engine.connected ? "在线" : "连接中…"
+    }
 
     var body: some View {
         VStack(spacing: 0) {
-            ScrollViewReader { proxy in
-                ScrollView {
-                    LazyVStack(spacing: 8) {
-                        olderButton
-                        ForEach(Array(rows.enumerated()), id: \.element.id) { idx, row in
-                            if showTime(idx) {
-                                Text(CCTime.text(row.createdAt))
-                                    .font(.system(size: 11))
-                                    .foregroundColor(.secondary)
-                                    .padding(.vertical, 6)
-                            }
-                            MessageBubble(row: row,
-                                          isMine: row.fromId == engine.myId,
-                                          showName: isGroup,
-                                          name: senderName(row),
-                                          avatarURL: avatarURL(row),
-                                          avatarIndex: 0,
-                                          myName: engine.me?.displayName ?? "我",
-                                          myAvatar: engine.me?.avatarImage ?? "",
-                                          onTapImage: { img in fullImage = img })
-                                .id(row.id)
-                        }
-                        Color.clear.frame(height: 6).id("bottom")
-                    }
-                    .padding(.horizontal, 12)
-                    .padding(.top, 8)
-                }
-                .background(Color(uiColor: .systemGroupedBackground))
-                .scrollDismissesKeyboard(.interactively)
-                .onChange(of: rows.count) { _ in
-                    guard !loadingOlder else { return }
-                    withAnimation(.easeOut(duration: 0.18)) { proxy.scrollTo("bottom", anchor: .bottom) }
-                }
-                .onAppear {
-                    proxy.scrollTo("bottom", anchor: .bottom)
-                }
+            header
+            ZStack {
+                CC.chatBg.ignoresSafeArea()
+                messagesList
             }
-
-            inputBar
+            composer
         }
-        .navigationTitle(title)
-        .navigationBarTitleDisplayMode(.inline)
-        .task { @MainActor in
-            engine.openConvId = convId
-            engine.ensureConversation(convId: convId)
-            loadLocal()
-            await engine.markRead(convId)
-            await engine.ensureMessages(convId)
-            loadLocal()
+        .task {
+            await loadAll()
         }
-        .onDisappear { engine.openConvId = nil }
         .onReceive(NotificationCenter.default.publisher(for: .ccMessagesChanged)) { note in
-            if let c = note.object as? String, c != convId { return }
-            loadLocal()
-            if engine.openConvId == convId { Task { @MainActor in await engine.markRead(convId) } }
-        }
-        .onChange(of: pickItem) { item in
-            guard let item else { return }
-            Task { @MainActor in await sendPhoto(item) }
-        }
-        .fullScreenCover(item: Binding(
-            get: { fullImage.map { ImageBox(image: $0) } },
-            set: { _ in fullImage = nil }
-        )) { box in
-            ImageViewer(image: box.image)
+            if let c = note.object as? String, c == convId { reload() }
         }
     }
 
-    // MARK: - 子视图
+    // MARK: 头部
 
-    private var olderButton: some View {
-        Group {
-            if !rows.isEmpty && !noMore {
-                Button {
-                    Task { @MainActor in await loadOlderPage() }
-                } label: {
-                    HStack(spacing: 6) {
-                        if loadingOlder { ProgressView().scaleEffect(0.7) }
-                        Text(loadingOlder ? "加载中…" : "查看更早的消息")
-                            .font(.system(size: 12))
-                            .foregroundColor(.secondary)
-                    }
-                    .padding(.vertical, 10)
-                }
+    private var header: some View {
+        HStack(spacing: 10) {
+            Button(action: onBack) {
+                Image(systemName: "chevron.left")
+                    .font(.system(size: 17, weight: .semibold))
+                    .foregroundColor(CC.text).frame(width: 30, height: 32)
             }
-        }
-    }
-
-    private var inputBar: some View {
-        HStack(alignment: .bottom, spacing: 10) {
-            PhotosPicker(selection: $pickItem, matching: .images, photoLibrary: .shared()) {
-                Image(systemName: "photo.on.rectangle.angled")
-                    .font(.system(size: 19, weight: .regular))
-                    .foregroundColor(CCTheme.brand)
-                    .frame(width: 34, height: 34)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(title).font(.system(size: 16, weight: .semibold)).foregroundColor(CC.text)
+                Text(subtitle).font(.system(size: 11)).foregroundColor(CC.text3)
             }
-
-            TextField("发送消息…", text: $input, axis: .vertical)
-                .font(.system(size: 15))
-                .lineLimit(1...4)
-                .focused($focused)
-                .padding(.horizontal, 12)
-                .padding(.vertical, 8)
-                .background(Color(uiColor: .secondarySystemBackground))
-                .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
-
-            Button {
-                sendText()
-            } label: {
-                Image(systemName: "arrow.up.circle.fill")
-                    .font(.system(size: 28))
-                    .foregroundColor(canSend ? CCTheme.brand : Color.secondary.opacity(0.35))
+            Spacer()
+            Button { showInfo = true } label: {
+                Image(systemName: "ellipsis")
+                    .font(.system(size: 18, weight: .semibold))
+                    .foregroundColor(CC.text).frame(width: 32, height: 32)
             }
-            .disabled(!canSend)
         }
         .padding(.horizontal, 10)
-        .padding(.vertical, 8)
-        .background(.regularMaterial)
-        .overlay(alignment: .top) {
-            Divider().opacity(0.35)
-        }
-    }
-
-    private var canSend: Bool {
-        !input.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && !sending
-    }
-
-    // MARK: - 数据
-
-    private func loadLocal() {
-        rows = LocalDB.shared.messages(convId: convId, limit: 200)
-        title = LocalDB.shared.convTitle(convId) ?? "聊天"
-    }
-
-    private func showTime(_ i: Int) -> Bool {
-        if i == 0 { return true }
-        return rows[i].createdAt - rows[i - 1].createdAt > 5 * 60 * 1000
-    }
-
-    private func senderName(_ row: MsgRow) -> String {
-        if !row.fromName.isEmpty { return row.fromName }
-        return "用户"
-    }
-
-    private func avatarURL(_ row: MsgRow) -> String {
-        if row.fromId == engine.myId { return engine.me?.avatarImage ?? "" }
-        if let f = engine.friends.first(where: { $0.id == row.fromId }) { return f.avatarImage ?? "" }
-        return ""
-    }
-
-    private func loadOlderPage() async {
-        guard !loadingOlder else { return }
-        loadingOlder = true
-        let hasMore = await engine.loadOlder(convId)
-        if !hasMore { noMore = true }
-        loadLocal()
-        loadingOlder = false
-    }
-
-    // MARK: - 发送
-
-    private func sendText() {
-        let t = input.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !t.isEmpty, !sending else { return }
-        input = ""
-        sending = true
-        Task { @MainActor in
-            do {
-                try await engine.send(text: t, to: convId)
-            } catch {
-                engine.toast = error.localizedDescription
-                input = t
+        .frame(height: CC.headH)
+        .background(.ultraThinMaterial)
+        .overlay(Rectangle().fill(CC.line).frame(height: 0.5), alignment: .bottom)
+        .confirmationDialog("聊天设置", isPresented: $showInfo, titleVisibility: .visible) {
+            Button("清空聊天记录", role: .destructive) {
+                Task {
+                    try? await CCAPI.shared.clearConversation(convId)
+                    reload()
+                }
             }
-            loadLocal()
-            sending = false
+            if let p = directPeerId {
+                Button("查看资料") { nav.push(.profile(p)) }
+            }
+            Button("取消", role: .cancel) {}
         }
     }
 
-    private func sendPhoto(_ item: PhotosPickerItem) async {
-        defer { pickItem = nil }
-        guard let data = try? await item.loadTransferable(type: Data.self),
-              let raw = UIImage(data: data) else {
-            engine.toast = "读取图片失败"
-            return
+    private var directPeerId: String? {
+        guard convId.hasPrefix("d:") else { return nil }
+        let parts = convId.dropFirst(2).split(separator: ":").map(String.init)
+        return parts.first(where: { $0 != engine.myId })
+    }
+
+    // MARK: 消息列表
+
+    private var messagesList: some View {
+        ScrollViewReader { proxy in
+            ScrollView {
+                LazyVStack(spacing: 10) {
+                    if rows.isEmpty {
+                        Text("打个招呼吧").font(.system(size: 13)).foregroundColor(CC.text3).padding(.top, 40)
+                    }
+                    ForEach(rows) { m in
+                        MessageBubble(row: m, mine: m.fromId == engine.myId, showName: convId.hasPrefix("g:"))
+                            .id(m.id)
+                    }
+                }
+                .padding(.horizontal, 12)
+                .padding(.vertical, 12)
+            }
+            .onChange(of: rows.count) { _ in
+                if let last = rows.last { withAnimation(.easeOut(duration: 0.18)) { proxy.scrollTo(last.id, anchor: .bottom) } }
+            }
+            .onAppear {
+                if let last = rows.last { proxy.scrollTo(last.id, anchor: .bottom) }
+            }
         }
-        let image = raw.ccResized(maxSide: 1600)
+    }
+
+    // MARK: 输入栏
+
+    private var composer: some View {
+        VStack(spacing: 0) {
+            HStack(alignment: .bottom, spacing: 8) {
+                Button { showEmoji.toggle() } label: {
+                    Image(systemName: "face.smiling")
+                        .font(.system(size: 21)).foregroundColor(CC.text2)
+                }
+                Button { showAttach = true } label: {
+                    Image(systemName: "plus.circle")
+                        .font(.system(size: 21)).foregroundColor(CC.text2)
+                }
+                TextField("发消息…", text: $draft, axis: .vertical)
+                    .lineLimit(1...4)
+                    .font(.system(size: 15))
+                    .padding(.horizontal, 10).padding(.vertical, 7)
+                    .background(CC.inputBg)
+                    .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous)
+                        .stroke(CC.line, lineWidth: 0.6))
+                Button {
+                    send()
+                } label: {
+                    Text("发送")
+                        .font(.system(size: 14, weight: .medium))
+                        .foregroundColor(draft.trimmingCharacters(in: .whitespaces).isEmpty ? CC.text3 : .white)
+                        .padding(.horizontal, 12).frame(height: 32)
+                        .background(draft.trimmingCharacters(in: .whitespaces).isEmpty ? CC.hover : CC.green)
+                        .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
+                }
+                .disabled(draft.trimmingCharacters(in: .whitespaces).isEmpty || sending)
+            }
+            .padding(.horizontal, 10)
+            .padding(.vertical, 8)
+            .background(.ultraThinMaterial)
+
+            if showEmoji {
+                emojiPanel
+            }
+        }
+        .overlay(Rectangle().fill(CC.line).frame(height: 0.5), alignment: .top)
+        .photosPicker(isPresented: $showAttach, selection: $pickerItem, matching: .images)
+        .onChange(of: pickerItem) { item in
+            guard let item else { return }
+            Task {
+                if let data = try? await item.loadTransferable(type: Data.self),
+                   let img = UIImage(data: data) {
+                    await upload(img)
+                }
+                pickerItem = nil
+            }
+        }
+    }
+
+    private var emojiPanel: some View {
+        let list = ["😀","😁","😂","🤣","😊","😍","🤔","😅","😭","😡","👍","👏","🙏","🎉","❤️","🌹","🔥","💯","☕️","🍺","😴","😎","🤝","👌"]
+        return LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: 8), spacing: 10) {
+            ForEach(list, id: \.self) { e in
+                Button { draft += e } label: {
+                    Text(e).font(.system(size: 24))
+                }
+            }
+        }
+        .padding(12)
+        .background(CC.panel)
+    }
+
+    // MARK: 动作
+
+    private func loadAll() async {
+        rows = LocalDB.shared.messages(convId: convId, limit: 200)
+        if let p = directPeerId {
+            peer = engine.friends.first(where: { $0.id == p })
+        }
+        engine.openConvId = convId
+        engine.markRead(convId)
+        if let p = directPeerId { engine.ensureConversation(convId: "d:" + [engine.myId, p].sorted().joined(separator: ":")) }
+        await engine.ensureMessages(convId)
+        reload()
+    }
+
+    private func reload() {
+        rows = LocalDB.shared.messages(convId: convId, limit: 200)
+    }
+
+    private func send() {
+        let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty else { return }
+        draft = ""
         sending = true
-        do {
-            try await engine.send(image: image, to: convId)
-        } catch {
-            engine.toast = error.localizedDescription
+        Task {
+            do { try await engine.send(text: text, to: convId) }
+            catch { engine.toast = error.localizedDescription }
+            sending = false
+            reload()
         }
-        sending = false
-        loadLocal()
+    }
+
+    private func upload(_ img: UIImage) async {
+        do { try await engine.send(image: img, to: convId); reload() }
+        catch { engine.toast = error.localizedDescription }
     }
 }
 
 // MARK: - 气泡
 
-@MainActor
-struct MessageBubble: View {
-    let row: MsgRow
-    let isMine: Bool
-    let showName: Bool
-    let name: String
-    let avatarURL: String
-    let avatarIndex: Int
-    let myName: String
-    let myAvatar: String
-    let onTapImage: (UIImage) -> Void
+private struct MessageBubble: View {
+    var row: MsgRow
+    var mine: Bool
+    var showName: Bool
+    @State private var image: UIImage? = nil
 
     var body: some View {
         HStack(alignment: .top, spacing: 8) {
-            if isMine { Spacer(minLength: 40) }
-
-            if !isMine {
-                CCAvatar(name: name, imageURL: avatarURL, index: avatarIndex, size: 36)
+            if mine { Spacer(minLength: 40) }
+            if !mine {
+                CCAvatar(url: nil, name: row.fromName, size: 34)
             }
-
-            VStack(alignment: isMine ? .trailing : .leading, spacing: 3) {
-                if showName && !isMine {
-                    Text(name).font(.system(size: 11)).foregroundColor(.secondary).padding(.leading, 2)
+            VStack(alignment: mine ? .trailing : .leading, spacing: 3) {
+                if showName && !mine {
+                    Text(row.fromName).font(.system(size: 11)).foregroundColor(CC.text3)
                 }
                 content
+                Text(CCTime.short(row.createdAt))
+                    .font(.system(size: 9)).foregroundColor(CC.text3.opacity(0.8))
             }
-
-            if isMine {
-                CCAvatar(name: myName, imageURL: myAvatar, index: 0, size: 36)
-            }
-            if !isMine { Spacer(minLength: 40) }
-        }
-        .padding(.vertical, 1)
-    }
-
-    @ViewBuilder
-    private var content: some View {
-        switch row.type {
-        case "system":
-            Text(row.text)
-                .font(.system(size: 11.5))
-                .foregroundColor(.secondary)
-                .padding(.horizontal, 10).padding(.vertical, 5)
-                .background(Color(uiColor: .tertiarySystemFill))
-                .clipShape(Capsule())
-                .frame(maxWidth: .infinity)
-
-        case "image":
-            ImageBubble(row: row, onTap: onTapImage)
-
-        case "voice":
-            HStack(spacing: 6) {
-                Image(systemName: "waveform")
-                Text("\(row.dur)\"")
-            }
-            .font(.system(size: 13))
-            .padding(.horizontal, 12).padding(.vertical, 9)
-            .background(bubbleBG)
-            .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-
-        default:
-            Text(row.recalled ? "消息已撤回" : (row.text.isEmpty ? "[\(row.type)]" : row.text))
-                .font(.system(size: 15))
-                .foregroundColor(row.recalled ? .secondary : (isMine ? .black : .primary))
-                .textSelection(.enabled)
-                .padding(.horizontal, 12).padding(.vertical, 9)
-                .background(bubbleBG)
-                .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+            if mine { CCAvatar(url: nil, name: row.fromName, size: 34) }
+            if !mine { Spacer(minLength: 40) }
         }
     }
 
-    private var bubbleBG: Color {
-        isMine ? CCTheme.bubbleMine : CCTheme.bubbleOther
-    }
-}
-
-@MainActor
-struct ImageBubble: View {
-    let row: MsgRow
-    let onTap: (UIImage) -> Void
-
-    @State private var loaded: UIImage?
-
-    var body: some View {
-        Group {
-            if let img = loaded {
-                Image(uiImage: img)
-                    .resizable()
-                    .scaledToFill()
-            } else {
-                CCAsyncImage(urlString: row.url)
-            }
-        }
-        .frame(width: 168, height: 168)
-        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-        .contentShape(Rectangle())
-        .onTapGesture {
-            if let img = loaded { onTap(img) }
-        }
-        .task { @MainActor in
-            if !row.localPath.isEmpty, let d = try? Data(contentsOf: URL(fileURLWithPath: row.localPath)) {
-                loaded = UIImage(data: d)
-            } else if let img = CCImageStore.shared.cached(row.url) {
-                loaded = img
-            } else {
-                loaded = await CCImageStore.shared.download(row.url)
-            }
-        }
-    }
-}
-
-struct ImageBox: Identifiable {
-    let image: UIImage
-    var id: String { "\(image.hashValue)" }
-}
-
-@MainActor
-struct ImageViewer: View {
-    let image: UIImage
-    @Environment(\.dismiss) private var dismiss
-
-    var body: some View {
-        ZStack {
-            Color.black.ignoresSafeArea()
-            Image(uiImage: image)
-                .resizable()
-                .scaledToFit()
-            VStack {
-                HStack {
-                    Spacer()
-                    Button {
-                        dismiss()
-                    } label: {
-                        Image(systemName: "xmark.circle.fill")
-                            .font(.system(size: 28))
-                            .foregroundColor(.white.opacity(0.85))
-                    }
-                    .padding(16)
+    @ViewBuilder private var content: some View {
+        if row.recalled {
+            Text(row.fromName + " 撤回了一条消息")
+                .font(.system(size: 11)).foregroundColor(CC.text3)
+        } else {
+            switch row.type {
+            case "image":
+                imageBubble
+            case "voice":
+                HStack(spacing: 6) {
+                    Image(systemName: "waveform").font(.system(size: 13))
+                    Text("\(row.dur)\"").font(.system(size: 13))
                 }
-                Spacer()
+                .padding(.horizontal, 12).padding(.vertical, 9)
+                .background(mine ? CC.bubbleMe : CC.bubbleOther)
+                .foregroundColor(mine ? CC.bubbleMeText : CC.text)
+                .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+            case "packet":
+                card("红包", icon: "yensign.circle.fill", color: CC.danger, note: row.text)
+            case "transfer":
+                card("转账", icon: "arrow.left.arrow.right.circle.fill", color: CC.green, note: row.text)
+            case "game":
+                card("小游戏", icon: "gamecontroller.fill", color: Color.purple, note: row.text)
+            case "system":
+                Text(row.text).font(.system(size: 11)).foregroundColor(CC.text3)
+            default:
+                Text(row.text)
+                    .font(.system(size: 15))
+                    .foregroundColor(mine ? CC.bubbleMeText : CC.text)
+                    .padding(.horizontal, 11).padding(.vertical, 8)
+                    .background(mine ? CC.bubbleMe : CC.bubbleOther)
+                    .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                    .textSelection(.enabled)
             }
         }
-        .statusBarHidden(false)
     }
-}
 
-extension UIImage {
-    /// 发送前压一下尺寸，12MB 的上传上限也不容易踩到
-    func ccResized(maxSide: CGFloat) -> UIImage {
-        let longest = max(size.width, size.height)
-        guard longest > maxSide else { return self }
-        let scale = maxSide / longest
-        let newSize = CGSize(width: size.width * scale, height: size.height * scale)
-        let renderer = UIGraphicsImageRenderer(size: newSize)
-        return renderer.image { _ in
-            draw(in: CGRect(origin: .zero, size: newSize))
+    private var imageBubble: some View {
+        Group {
+            if let img = image {
+                Image(uiImage: img).resizable().scaledToFit()
+                    .frame(maxWidth: 200, maxHeight: 260)
+                    .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+            } else {
+                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    .fill(CC.hover).frame(width: 150, height: 150)
+                    .overlay(ProgressView())
+            }
         }
+        .task {
+            if !row.localPath.isEmpty, let img = UIImage(contentsOfFile: row.localPath) { self.image = img; return }
+            if !row.url.isEmpty { self.image = await CCImageStore.shared.download(row.url) }
+        }
+    }
+
+    private func card(_ label: String, icon: String, color: Color, note: String) -> some View {
+        HStack(spacing: 10) {
+            Image(systemName: icon).font(.system(size: 22)).foregroundColor(.white)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(label).font(.system(size: 14, weight: .semibold)).foregroundColor(.white)
+                if !note.isEmpty {
+                    Text(note).font(.system(size: 11)).foregroundColor(.white.opacity(0.85)).lineLimit(1)
+                }
+            }
+        }
+        .padding(.horizontal, 12).padding(.vertical, 10)
+        .frame(minWidth: 160, alignment: .leading)
+        .background(color)
+        .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
     }
 }

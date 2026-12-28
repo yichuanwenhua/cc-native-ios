@@ -1,217 +1,305 @@
 import SwiftUI
 
+/// 通讯录：新朋友 / 群聊 / 好友（对齐网页版 #listContainer 的通讯录流）
 @MainActor
 struct ContactsView: View {
     @EnvironmentObject private var engine: SyncEngine
-    @State private var showAdd = false
-    @State private var keyword = ""
+    @EnvironmentObject private var nav: CCNav
 
-    private var official: [CCUser] { engine.friends.filter { $0.official == true } }
-    private var normal: [CCUser] { engine.friends.filter { $0.official != true } }
-
-    private var filtered: [CCUser] {
-        let k = keyword.trimmingCharacters(in: .whitespaces)
-        guard !k.isEmpty else { return normal }
-        return normal.filter { ($0.nickname ?? "").localizedCaseInsensitiveContains(k) || ($0.account ?? "").contains(k) }
+    private var groups: [ConvRow] { engine.conversations.filter { $0.type == "group" } }
+    private var friends: [CCUser] {
+        engine.friends.sorted { a, b in
+            let ra = a.remark?.isEmpty == false ? (a.remark ?? "") : a.displayName
+            let rb = b.remark?.isEmpty == false ? (b.remark ?? "") : b.displayName
+            return ra.localizedCompare(rb) == .orderedAscending
+        }
     }
 
     var body: some View {
-        NavigationStack {
-            List {
-                if !official.isEmpty {
-                    Section("官方") {
-                        ForEach(official) { u in
-                            NavigationLink(value: u.id) { row(u) }
+        VStack(spacing: 0) {
+            headerText
+            ScrollView {
+                VStack(spacing: 12) {
+                    CCGroup {
+                        row(icon: "person.badge.plus", color: CC.gold2, title: "新的朋友",
+                            detail: engine.requestCount > 0 ? "\(engine.requestCount)" : nil) {
+                            nav.push(.newFriends)
+                        }
+                        CCDivider()
+                        row(icon: "bubble.left.and.bubble.right.fill", color: CC.green, title: "群聊",
+                            detail: groups.isEmpty ? nil : "\(groups.count)") {
+                            nav.push(.square)
                         }
                     }
-                }
 
-                Section(normal.isEmpty ? "还没有好友" : "好友（\(normal.count)）") {
-                    if normal.isEmpty {
-                        Button {
-                            showAdd = true
-                        } label: {
-                            HStack(spacing: 10) {
-                                Image(systemName: "person.badge.plus")
-                                    .foregroundColor(CCTheme.brand)
-                                Text("用 CC 号添加好友")
-                                    .font(.system(size: 14))
+                    CCGroup(title: "好友 \(friends.count)") {
+                        ForEach(Array(friends.enumerated()), id: \.element.id) { idx, f in
+                            Button {
+                                if let conv = conversationId(for: f) {
+                                    nav.select(conv)
+                                } else {
+                                    nav.push(.profile(f.id))
+                                }
+                            } label: {
+                                HStack(spacing: 12) {
+                                    ZStack(alignment: .topTrailing) {
+                                        CCAvatar(url: f.avatarImage, name: f.displayName, size: 42)
+                                        Circle()
+                                            .fill(f.onlineNow ? CC.green : Color.clear)
+                                            .frame(width: 9, height: 9)
+                                            .overlay(Circle().stroke(CC.card, lineWidth: 1.5))
+                                            .offset(x: 1, y: 1)
+                                    }
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        HStack(spacing: 5) {
+                                            Text(f.remark?.isEmpty == false ? (f.remark ?? "") : f.displayName)
+                                                .font(.system(size: 16)).foregroundColor(CC.text)
+                                            if f.isVIP { CCVIPTag() }
+                                            if f.isOfficialAccount { CCOfficialTag(type: f.officialTypeValue) }
+                                        }
+                                        if let sig = f.signature, !sig.isEmpty {
+                                            Text(sig).font(.system(size: 12)).foregroundColor(CC.text3).lineLimit(1)
+                                        }
+                                    }
+                                    Spacer()
+                                    Image(systemName: "chevron.right")
+                                        .font(.system(size: 12, weight: .semibold))
+                                        .foregroundColor(CC.text3.opacity(0.8))
+                                }
+                                .padding(.horizontal, 14).frame(height: 62)
+                                .contentShape(Rectangle())
                             }
+                            .buttonStyle(CCRowButtonStyle())
+                            if idx < friends.count - 1 { CCDivider(inset: 68) }
                         }
-                    } else {
-                        ForEach(filtered) { u in
-                            NavigationLink(value: u.id) { row(u) }
+                        if friends.isEmpty {
+                            Text("还没有好友，点右上角「+」添加")
+                                .font(.system(size: 13)).foregroundColor(CC.text3)
+                                .frame(maxWidth: .infinity).padding(.vertical, 26)
                         }
                     }
                 }
-            }
-            .listStyle(.insetGrouped)
-            .searchable(text: $keyword, placement: .navigationBarDrawer(displayMode: .always), prompt: "搜索好友昵称或 CC 号")
-            .navigationTitle("通讯录")
-            .toolbar {
-                ToolbarItem(placement: .navigationBarTrailing) {
-                    Button {
-                        showAdd = true
-                    } label: {
-                        Text("添加好友").font(.system(size: 14, weight: .medium))
-                    }
-                }
-            }
-            .navigationDestination(for: String.self) { userId in
-                if let u = engine.friends.first(where: { $0.id == userId }) {
-                    ChatView(convId: engine.convId(with: u))
-                } else {
-                    Text("用户不存在")
-                }
-            }
-            .sheet(isPresented: $showAdd) {
-                AddFriendView()
-            }
-            .refreshable {
-                try? await engine.bootstrap()
+                .padding(.vertical, 12)
             }
         }
+        .background(CC.bg)
     }
 
-    private func row(_ u: CCUser) -> some View {
-        HStack(spacing: 12) {
-            CCAvatar(name: u.remark?.isEmpty == false ? (u.remark ?? "") : u.displayName,
-                     imageURL: u.avatarImage ?? "", index: u.avatar ?? 0, size: 44)
-            VStack(alignment: .leading, spacing: 3) {
-                HStack(spacing: 5) {
-                    Text(u.remark?.isEmpty == false ? (u.remark ?? "") : u.displayName)
-                        .font(.system(size: 15, weight: .medium))
-                    if u.official == true { CCOfficialTag(type: u.officialTypeValue) }
-                    if u.isVIP { CCVIPTag() }
-                }
-                Text(u.signature?.isEmpty == false ? (u.signature ?? "") : "CC 号 \(u.account ?? "")")
-                    .font(.system(size: 12))
-                    .foregroundColor(.secondary)
-                    .lineLimit(1)
-            }
+    private var headerText: some View {
+        HStack {
+            Text("通讯录").font(.system(size: 17, weight: .semibold)).foregroundColor(CC.text)
             Spacer()
-            if u.online == true {
-                Circle().fill(Color.green).frame(width: 8, height: 8)
+            Button { nav.push(.addFriend) } label: {
+                Image(systemName: "person.badge.plus")
+                    .font(.system(size: 18)).foregroundColor(CC.text)
+                    .frame(width: 32, height: 32)
             }
         }
-        .padding(.vertical, 3)
+        .padding(.horizontal, 14)
+        .frame(height: CC.headH)
+        .background(.ultraThinMaterial)
+        .overlay(Rectangle().fill(CC.line).frame(height: 0.5), alignment: .bottom)
+    }
+
+    private func row(icon: String, color: Color, title: String, detail: String?, action: @escaping () -> Void) -> some View {
+        CCRow(icon: icon, iconColor: color, title: title, detail: detail, action: action)
+    }
+
+    private func conversationId(for user: CCUser) -> String? {
+        let id = "d:" + [engine.myId, user.id].sorted().joined(separator: ":")
+        return engine.conversations.contains(where: { $0.convId == id }) ? id : nil
     }
 }
 
-// MARK: - 添加好友（必须精确输入完整 CC 号，和网页版规则一致）
+// MARK: - 加好友
 
 @MainActor
-struct AddFriendView: View {
-    @Environment(\.dismiss) private var dismiss
+struct AddFriendPage: View {
     @EnvironmentObject private var engine: SyncEngine
+    @EnvironmentObject private var nav: CCNav
+    var onBack: () -> Void
 
     @State private var account = ""
-    @State private var searching = false
-    @State private var result: CCSearchUser?
-    @State private var message: String?
-    @State private var done = false
+    @State private var found: CCSearchUser? = nil
+    @State private var note = ""
+    @State private var busy = false
 
     var body: some View {
-        NavigationStack {
-            VStack(spacing: 16) {
-                VStack(alignment: .leading, spacing: 8) {
-                    Text("对方的完整 CC 号")
-                        .font(.system(size: 12))
-                        .foregroundColor(.secondary)
-                    HStack(spacing: 10) {
-                        TextField("例如 100086", text: $account)
-                            .keyboardType(.numberPad)
-                            .font(.system(size: 16, design: .rounded))
-                            .padding(.horizontal, 12)
-                            .frame(height: 46)
-                            .background(Color(uiColor: .secondarySystemBackground))
-                            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-                        Button {
-                            Task { @MainActor in await search() }
-                        } label: {
-                            if searching { ProgressView().scaleEffect(0.8).frame(width: 60, height: 46) }
-                            else { Text("查找").font(.system(size: 14, weight: .medium)).frame(width: 60, height: 46) }
+        VStack(spacing: 0) {
+            CCPageHeader(title: "添加好友", onBack: onBack)
+            ScrollView {
+                VStack(spacing: 14) {
+                    CCGroup(footer: "需要输入完整 CC 号，不支持模糊搜索") {
+                        HStack(spacing: 10) {
+                            TextField("输入 CC 号", text: $account)
+                                .textFieldStyle(.plain).font(.system(size: 16))
+                                .keyboardType(.numberPad)
+                            Button("搜索") { search() }
+                                .font(.system(size: 14, weight: .medium))
+                                .foregroundColor(CC.green)
+                                .disabled(account.isEmpty || busy)
                         }
-                        .foregroundColor(.white)
-                        .background(CCTheme.brand)
-                        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-                        .disabled(account.trimmingCharacters(in: .whitespaces).isEmpty || searching)
+                        .padding(.horizontal, 14).frame(height: 52)
                     }
-                    Text("CC 只支持按完整号码精确查找，不支持昵称模糊搜索")
-                        .font(.system(size: 11))
-                        .foregroundColor(.secondary)
-                }
 
-                if let message {
-                    Text(message).font(.system(size: 13)).foregroundColor(.secondary)
-                }
-
-                if let u = result {
-                    HStack(spacing: 12) {
-                        CCAvatar(name: u.nickname ?? "用户", imageURL: u.avatarImage ?? "", index: u.avatar ?? 0, size: 50)
-                        VStack(alignment: .leading, spacing: 4) {
-                            HStack(spacing: 5) {
-                                Text(u.nickname ?? "用户").font(.system(size: 16, weight: .medium))
-                                if u.official == true { CCOfficialTag() }
+                    if let u = found {
+                        CCGroup {
+                            HStack(spacing: 12) {
+                                CCAvatar(url: u.avatarImage, name: u.nickname ?? u.account ?? "用户", size: 48)
+                                VStack(alignment: .leading, spacing: 3) {
+                                    Text(u.nickname ?? u.account ?? "用户")
+                                        .font(.system(size: 16)).foregroundColor(CC.text)
+                                    Text("CC号 \(u.account ?? "")")
+                                        .font(.system(size: 12)).foregroundColor(CC.text3)
+                                }
+                                Spacer()
                             }
-                            Text("CC 号 \(u.account ?? "")").font(.system(size: 12)).foregroundColor(.secondary)
-                        }
-                        Spacer()
-                        Button {
-                            Task { @MainActor in await add(u) }
-                        } label: {
-                            Text(u.isFriend == true ? "已添加" : "加好友")
-                                .font(.system(size: 13, weight: .medium))
+                            .padding(.horizontal, 14).frame(height: 70)
+                            CCDivider()
+                            HStack {
+                                TextField("验证消息（可选）", text: $note)
+                                    .textFieldStyle(.plain).font(.system(size: 14))
+                                Button(u.isFriend == true ? "已是好友" : (u.pending == true ? "已申请" : "加为好友")) {
+                                    add(u)
+                                }
+                                .font(.system(size: 14, weight: .medium))
                                 .foregroundColor(.white)
-                                .padding(.horizontal, 14).padding(.vertical, 8)
-                                .background(u.isFriend == true ? Color.gray : CCTheme.brand)
-                                .clipShape(Capsule())
+                                .padding(.horizontal, 12).frame(height: 30)
+                                .background(CC.green).clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
+                                .disabled(u.isFriend == true || u.pending == true || busy)
+                            }
+                            .padding(.horizontal, 14).frame(height: 50)
                         }
-                        .disabled(u.isFriend == true)
                     }
-                    .padding(14)
-                    .background(Color(uiColor: .secondarySystemBackground))
-                    .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-                }
 
-                Spacer()
-            }
-            .padding(20)
-            .navigationTitle("添加好友")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .navigationBarLeading) {
-                    Button("关闭") { dismiss() }
+                    CCGroup {
+                        CCRow(icon: "qrcode", title: "扫一扫", subtitle: "扫二维码加好友") { nav.push(.scan) }
+                        CCDivider()
+                        CCRow(icon: "qrcode.viewfinder", title: "我的二维码", subtitle: "亮出我的码让对方扫") {
+                            nav.push(.profile(engine.myId))
+                        }
+                    }
                 }
+                .padding(.vertical, 12)
             }
+        }
+        .background(CC.bg)
+    }
+
+    private func search() {
+        let q = account.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !q.isEmpty else { return }
+        busy = true
+        Task {
+            do {
+                let list = try await CCAPI.shared.searchUsers(account: q)
+                found = list.first
+                if found == nil { engine.toast = "没有找到这个 CC 号" }
+            } catch { engine.toast = error.localizedDescription }
+            busy = false
         }
     }
 
-    private func search() async {
-        searching = true
-        message = nil
-        result = nil
-        do {
-            let users = try await CCAPI.shared.searchUsers(account: account.trimmingCharacters(in: .whitespaces))
-            if let u = users.first {
-                result = u
-            } else {
-                message = "没找到这个 CC 号，检查一下有没有输错"
-            }
-        } catch {
-            message = error.localizedDescription
+    private func add(_ u: CCSearchUser) {
+        busy = true
+        Task {
+            do {
+                try await CCAPI.shared.addFriendRequest(userId: u.id, note: note)
+                engine.toast = "好友申请已发送"
+                found = CCSearchUser(id: u.id, account: u.account, nickname: u.nickname,
+                                     avatar: u.avatar, avatarImage: u.avatarImage, official: u.official,
+                                     isFriend: u.isFriend, pending: true, incoming: u.incoming)
+            } catch { engine.toast = error.localizedDescription }
+            busy = false
         }
-        searching = false
+    }
+}
+
+// MARK: - 新的朋友
+
+@MainActor
+struct NewFriendsPage: View {
+    @EnvironmentObject private var engine: SyncEngine
+    var onBack: () -> Void
+    @State private var incoming: [CCFriendRequestRow] = []
+    @State private var outgoing: [CCFriendRequestRow] = []
+    @State private var loading = true
+
+    var body: some View {
+        VStack(spacing: 0) {
+            CCPageHeader(title: "新的朋友", onBack: onBack)
+            ScrollView {
+                VStack(spacing: 12) {
+                    CCGroup(title: "收到的申请") {
+                        if incoming.isEmpty && !loading {
+                            Text("暂时没有新的申请").font(.system(size: 13)).foregroundColor(CC.text3)
+                                .frame(maxWidth: .infinity).padding(.vertical, 24)
+                        }
+                        ForEach(incoming) { r in
+                            HStack(spacing: 12) {
+                                CCAvatar(url: r.user?.avatarImage, name: r.user?.displayName ?? "用户", size: 42)
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(r.user?.displayName ?? "用户")
+                                        .font(.system(size: 16)).foregroundColor(CC.text)
+                                    Text(r.note?.isEmpty == false ? (r.note ?? "") : "请求加你为好友")
+                                        .font(.system(size: 12)).foregroundColor(CC.text3).lineLimit(1)
+                                }
+                                Spacer()
+                                if r.status == "pending" {
+                                    Button("接受") { handle(r, true) }
+                                        .font(.system(size: 13, weight: .medium)).foregroundColor(.white)
+                                        .padding(.horizontal, 10).frame(height: 28)
+                                        .background(CC.green).clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+                                    Button("拒绝") { handle(r, false) }
+                                        .font(.system(size: 13)).foregroundColor(CC.text3)
+                                } else {
+                                    Text(r.status == "accepted" ? "已通过" : "已拒绝")
+                                        .font(.system(size: 12)).foregroundColor(CC.text3)
+                                }
+                            }
+                            .padding(.horizontal, 14).frame(height: 62)
+                        }
+                    }
+
+                    if !outgoing.isEmpty {
+                        CCGroup(title: "我发出的申请") {
+                            ForEach(outgoing) { r in
+                                HStack(spacing: 12) {
+                                    CCAvatar(url: r.user?.avatarImage, name: r.user?.displayName ?? "用户", size: 38)
+                                    Text(r.user?.displayName ?? "用户")
+                                        .font(.system(size: 15)).foregroundColor(CC.text)
+                                    Spacer()
+                                    Text(r.status == "accepted" ? "已通过" : (r.status == "rejected" ? "已拒绝" : "等待验证"))
+                                        .font(.system(size: 12)).foregroundColor(CC.text3)
+                                }
+                                .padding(.horizontal, 14).frame(height: 56)
+                            }
+                        }
+                    }
+                }
+                .padding(.vertical, 12)
+            }
+        }
+        .background(CC.bg)
+        .task { await load() }
     }
 
-    private func add(_ u: CCSearchUser) async {
+    private func load() async {
         do {
-            try await CCAPI.shared.addFriend(userId: u.id)
-            try? await engine.bootstrap()
-            message = "已添加，可以开始聊天了"
-            result = u
-        } catch {
-            message = error.localizedDescription
+            let r = try await CCAPI.shared.friendRequests()
+            incoming = r.incoming ?? []
+            outgoing = r.outgoing ?? []
+        } catch { engine.toast = error.localizedDescription }
+        loading = false
+    }
+
+    private func handle(_ r: CCFriendRequestRow, _ accept: Bool) {
+        Task {
+            do {
+                try await CCAPI.shared.handleFriendRequest(id: r.id, accept: accept)
+                try? await engine.bootstrap()
+                await load()
+            } catch { engine.toast = error.localizedDescription }
         }
     }
 }
