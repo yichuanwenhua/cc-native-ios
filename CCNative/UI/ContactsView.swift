@@ -5,6 +5,7 @@ import SwiftUI
 struct ContactsView: View {
     @EnvironmentObject private var engine: SyncEngine
     @EnvironmentObject private var nav: CCNav
+    @State private var showGroups = false
 
     private var groups: [ConvRow] { engine.conversations.filter { $0.type == "group" } }
     private var friends: [CCUser] {
@@ -28,7 +29,7 @@ struct ContactsView: View {
                         CCDivider()
                         row(icon: "bubble.left.and.bubble.right.fill", color: CC.green, title: "群聊",
                             detail: groups.isEmpty ? nil : "\(groups.count)") {
-                            nav.push(.square)
+                            showGroups = true
                         }
                     }
 
@@ -83,6 +84,35 @@ struct ContactsView: View {
             }
         }
         .background(CC.bg)
+        .sheet(isPresented: $showGroups) {
+            NavigationStack {
+                List {
+                    ForEach(groups) { g in
+                        Button {
+                            showGroups = false
+                            nav.select(g.convId)
+                        } label: {
+                            HStack(spacing: 12) {
+                                CCAvatar(url: g.peerAvatarImage, name: g.title, size: 38)
+                                Text(g.title).font(.system(size: 15)).foregroundColor(CC.text)
+                                Spacer()
+                            }
+                        }
+                    }
+                    if groups.isEmpty {
+                        Text("还没有群聊").font(.system(size: 13)).foregroundColor(CC.text3)
+                    }
+                }
+                .navigationTitle("群聊")
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button("关闭") { showGroups = false }
+                    }
+                }
+            }
+            .presentationDetents([.medium, .large])
+        }
     }
 
     private var headerText: some View {

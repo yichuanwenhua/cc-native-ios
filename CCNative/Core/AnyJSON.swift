@@ -2,7 +2,7 @@ import Foundation
 
 /// 服务端有些字段形态会变（会员信息、封面、@ 信息等），用一个「什么都能装」的类型兜住，
 /// 避免某天后台加个字段就整条数据解码失败。
-enum CCAny: Codable {
+enum CCAny: Codable, Hashable {
     case null
     case bool(Bool)
     case number(Double)

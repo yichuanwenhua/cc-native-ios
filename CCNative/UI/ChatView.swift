@@ -165,7 +165,7 @@ struct ChatView: View {
                                       onTapImage: { url in openImage(url, localPath: m.localPath) },
                                       onOpenPacket: { openPacketId = m.ref },
                                       onOpenTransfer: { openTransferId = m.ref },
-                                      onRecall: { engine.recall(messageId: m.id, convId: convId); reload() },
+                                      onRecall: { Task { await engine.recall(messageId: m.id, convId: convId); reload() } },
                                       onDelete: { LocalDB.shared.deleteMessage(id: m.id); reload() })
                             .id(m.id)
                     }
