@@ -197,7 +197,7 @@ struct ChatView: View {
             peer = engine.friends.first(where: { $0.id == p })
         }
         engine.openConvId = convId
-        engine.markRead(convId)
+        await engine.markRead(convId)
         if let p = directPeerId { engine.ensureConversation(convId: "d:" + [engine.myId, p].sorted().joined(separator: ":")) }
         await engine.ensureMessages(convId)
         reload()

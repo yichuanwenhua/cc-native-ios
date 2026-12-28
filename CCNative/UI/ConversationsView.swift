@@ -78,10 +78,12 @@ struct SessionListView: View {
                 ForEach(rows) { row in
                     Button {
                         engine.openConvId = row.convId
-                        engine.markRead(row.convId)
                         engine.ensureConversation(convId: row.convId)
-                        if row.type == "direct" { engine.ensureMessages(row.convId) }
                         nav.select(row.convId)
+                        Task {
+                            await engine.markRead(row.convId)
+                            if row.type == "direct" { await engine.ensureMessages(row.convId) }
+                        }
                     } label: {
                         SessionRow(row: row)
                     }
