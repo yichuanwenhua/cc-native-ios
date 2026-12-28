@@ -1,0 +1,76 @@
+name: Build unsigned iOS IPA
+
+# 云端 macOS 编译，产出可直接自签的未签名 ipa。
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main, master ]
+
+jobs:
+  build:
+    runs-on: macos-14
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Toolchain info
+        run: |
+          xcodebuild -version
+          xcodebuild -showsdks | head -20
+
+      - name: Install XcodeGen
+        run: |
+          brew install xcodegen || brew upgrade xcodegen
+          xcodegen --version
+
+      - name: Generate Xcode project
+        run: |
+          set -euo pipefail
+          xcodegen generate
+          xcodebuild -list -project CCNative.xcodeproj
+
+      - name: Build unsigned app
+        run: |
+          set -euo pipefail
+          xcodebuild \
+            -project CCNative.xcodeproj \
+            -scheme CCNative \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -archivePath "$RUNNER_TEMP/CCNative.xcarchive" \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            CODE_SIGN_ENTITLEMENTS="" \
+            PRODUCT_BUNDLE_IDENTIFIER=cn.yccmhq.cc \
+            archive 2>&1 | tee "$RUNNER_TEMP/build.log" | tail -200
+
+      - name: Package IPA
+        run: |
+          set -euo pipefail
+          APP="$RUNNER_TEMP/CCNative.xcarchive/Products/Applications/CCNative.app"
+          mkdir -p "$RUNNER_TEMP/Payload"
+          cp -R "$APP" "$RUNNER_TEMP/Payload/"
+          rm -rf "$RUNNER_TEMP/Payload/CCNative.app/_CodeSignature" || true
+          rm -f "$RUNNER_TEMP/Payload/CCNative.app/embedded.mobileprovision" || true
+          cd "$RUNNER_TEMP"
+          zip -qry CCNative-unsigned.ipa Payload
+          ls -lh CCNative-unsigned.ipa
+          unzip -l CCNative-unsigned.ipa | head -30
+
+      - name: Upload IPA
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: CCNative-unsigned-ipa
+          path: ${{ runner.temp }}/CCNative-unsigned.ipa
+          if-no-files-found: warn
+          retention-days: 30
+
+      - name: Upload build log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-log
+          path: ${{ runner.temp }}/build.log
+          if-no-files-found: warn
+          retention-days: 7

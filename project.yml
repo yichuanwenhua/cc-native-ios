@@ -1,0 +1,33 @@
+# XcodeGen 工程描述文件（可选路径：macOS 上 `brew install xcodegen && xcodegen generate`）
+# 已附带可直接打开的 CCNative.xcodeproj（Xcode 16+，使用同步文件夹，新增 Swift 文件无需改工程）
+name: CCNative
+options:
+  bundleIdPrefix: cn.yccmhq
+  deploymentTarget:
+    iOS: "16.0"
+  createIntermediateGroups: true
+  xcodeVersion: "16.0"
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    MARKETING_VERSION: "1.0.0"
+    CURRENT_PROJECT_VERSION: "1"
+targets:
+  CCNative:
+    type: application
+    platform: iOS
+    sources:
+      - path: CCNative
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: cn.yccmhq.cc
+        INFOPLIST_FILE: Config/Info.plist
+        GENERATE_INFOPLIST_FILE: NO
+        CODE_SIGN_ENTITLEMENTS: Config/CCNative.entitlements
+        CODE_SIGN_STYLE: Automatic
+        TARGETED_DEVICE_FAMILY: "1,2"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ENABLE_PREVIEWS: YES
+    dependencies:
+      - sdk: UserNotifications.framework
+      - sdk: PhotosUI.framework
