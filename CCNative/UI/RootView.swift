@@ -36,6 +36,7 @@ enum CCDest: Hashable {
     case legal(String)
     case editProfile
     case security
+    case msgSearch
 }
 
 @MainActor
@@ -197,6 +198,8 @@ struct MainShell: View {
             EditProfilePage(onBack: { nav.back() })
         case .security:
             SecurityPage(onBack: { nav.back() })
+        case .msgSearch:
+            SearchMessagesPage(onBack: { nav.back() })
         case .none:
             EmptyView()
         }

@@ -8,6 +8,7 @@ struct SessionListView: View {
     @State private var keyword = ""
     @State private var searching = false
     @State private var searchHits: [CCSearchUser] = []
+    @State private var showNewGroup = false
 
     private var rows: [ConvRow] {
         let list = engine.conversations
@@ -25,6 +26,12 @@ struct SessionListView: View {
             }
         }
         .background(CC.bg)
+        .sheet(isPresented: $showNewGroup) {
+            NewGroupSheet(friends: engine.friends) { convId in
+                showNewGroup = false
+                nav.select(convId)
+            }
+        }
     }
 
     private var header: some View {
@@ -57,9 +64,14 @@ struct SessionListView: View {
                 .background(CC.hover)
                 .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
 
-                Button { nav.push(.addFriend) } label: {
-                    Image(systemName: "person.badge.plus")
-                        .font(.system(size: 18, weight: .regular))
+                Menu {
+                    Button { nav.push(.scan) } label: { Label("扫一扫", systemImage: "qrcode.viewfinder") }
+                    Button { showNewGroup = true } label: { Label("发起群聊", systemImage: "message.circle") }
+                    Button { nav.push(.addFriend) } label: { Label("添加好友", systemImage: "person.badge.plus") }
+                    Button { nav.push(.msgSearch) } label: { Label("搜索聊天记录", systemImage: "magnifyingglass.circle") }
+                } label: {
+                    Image(systemName: "plus.circle")
+                        .font(.system(size: 19, weight: .regular))
                         .foregroundColor(CC.text)
                         .frame(width: 32, height: 32)
                 }
@@ -190,7 +202,7 @@ private struct SessionRow: View {
         switch row.lastType {
         case "image": return "[图片]"
         case "voice": return "[语音]"
-        case "packet": return "[红包]"
+        case "packet", "redpacket": return "[红包]"
         case "transfer": return "[转账]"
         case "game": return "[小游戏]"
         default: return row.lastText

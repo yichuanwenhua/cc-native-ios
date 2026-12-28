@@ -67,7 +67,7 @@ struct MeView: View {
 
     private var money: String {
         let b = me?.balance ?? 0
-        return String(format: "¥%.2f", b)
+        return String(format: "¥%.2f", b / 100)
     }
 
     private var profileCard: some View {

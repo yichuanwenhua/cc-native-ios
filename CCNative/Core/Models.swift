@@ -59,8 +59,12 @@ struct CCMessage: Codable, Identifiable, Hashable {
     var recalled: Bool?
     var mentions: [String]?
     var giftStatus: String?
+    var extra: CCAny?
 
     var isMine: Bool { false } // 占位，渲染层用会话里的自己 id 判断
+
+    /// 转账消息的 transferId 放在 extra 里
+    var transferId: String? { extra?.objectValue?["transferId"]?.stringValue }
 
     /// 会话列表里的一句话预览
     var preview: String {
@@ -70,7 +74,7 @@ struct CCMessage: Codable, Identifiable, Hashable {
         case "image": return "[图片]"
         case "voice": return "[语音] \(dur ?? 0)\""
         case "video": return "[视频]"
-        case "packet": return "[红包]"
+        case "packet", "redpacket": return "[红包]"
         case "transfer": return "[转账]"
         case "gift": return "[会员卡]"
         case "system": return text ?? ""

@@ -1,7 +1,9 @@
 import SwiftUI
 import PhotosUI
+import AVFoundation
+import UIKit
 
-/// 聊天页：气泡配色/输入栏按钮与网页版一致
+/// 聊天页：头部/气泡/输入栏与网页版一致（表情·图片·@·转账·红包·小游戏·语音）
 @MainActor
 struct ChatView: View {
     @EnvironmentObject private var engine: SyncEngine
@@ -17,19 +19,33 @@ struct ChatView: View {
     @State private var sending = false
     @State private var peer: CCUser? = nil
     @State private var showInfo = false
+    @State private var showGroupSettings = false
+    @State private var showPacket = false
+    @State private var showTransfer = false
+    @State private var showAtPicker = false
+    @State private var openPacketId: String? = nil
+    @State private var openTransferId: String? = nil
+    @State private var viewerImage: UIImage? = nil
+    @State private var mentions: [String] = []
+    @StateObject private var recorder = CCVoiceRecorder()
+    @State private var playingId: String? = nil
+    @State private var player: AVAudioPlayer? = nil
+
+    private var isGroup: Bool { convId.hasPrefix("g:") }
+    private var groupId: String? { isGroup ? String(convId.dropFirst(2)) : nil }
 
     private var title: String {
         if let t = LocalDB.shared.convTitle(convId), !t.isEmpty { return t }
-        if convId.hasPrefix("d:") {
+        if !isGroup {
             let parts = convId.dropFirst(2).split(separator: ":").map(String.init)
             if let p = parts.first(where: { $0 != engine.myId }),
                let f = engine.friends.first(where: { $0.id == p }) { return f.displayName }
         }
-        return "聊天"
+        return isGroup ? "群聊" : "聊天"
     }
 
     private var subtitle: String {
-        if convId.hasPrefix("g:") { return "群聊" }
+        if isGroup { return "群聊" }
         if let p = peer { return p.onlineNow ? "在线" : "离线" }
         return engine.connected ? "在线" : "连接中…"
     }
@@ -41,14 +57,48 @@ struct ChatView: View {
                 CC.chatBg.ignoresSafeArea()
                 messagesList
             }
-            composer
+            if recorder.recording {
+                recordingBar
+            } else {
+                composer
+            }
         }
-        .task {
-            await loadAll()
-        }
+        .task { await loadAll() }
         .onReceive(NotificationCenter.default.publisher(for: .ccMessagesChanged)) { note in
             if let c = note.object as? String, c == convId { reload() }
         }
+        .sheet(isPresented: $showPacket) {
+            PacketSendSheet(convId: convId, isGroup: isGroup) { showPacket = false; reload() }
+                .presentationDetents([.medium])
+        }
+        .sheet(isPresented: $showTransfer) {
+            TransferSendSheet(convId: convId) { showTransfer = false; reload() }
+                .presentationDetents([.medium])
+        }
+        .sheet(item: Binding(get: { openPacketId.map { SheetId(id: $0) } },
+                             set: { if $0 == nil { openPacketId = nil } })) { s in
+            PacketDetailSheet(packetId: s.id) { reload() }
+                .presentationDetents([.medium, .large])
+        }
+        .sheet(item: Binding(get: { openTransferId.map { SheetId(id: $0) } },
+                             set: { if $0 == nil { openTransferId = nil } })) { s in
+            TransferDetailSheet(transferId: s.id) { reload() }
+                .presentationDetents([.medium])
+        }
+        .sheet(isPresented: $showGroupSettings) {
+            GroupSettingsPage(convId: convId, groupId: groupId ?? "", onBack: { showGroupSettings = false })
+        }
+        .sheet(isPresented: $showAtPicker) {
+            AtPicker(members: engine.friends.map { ($0.id, $0.displayName) }) { id, name in
+                draft += "@\(name) "
+                mentions.append(id)
+            }
+        }
+        .fullScreenCover(item: Binding(get: { viewerImage.map { ImageBox(image: $0) } },
+                                       set: { if $0 == nil { viewerImage = nil } })) { box in
+            ImageViewer(image: box.image)
+        }
+        .onAppear { recorder.requestPermission() }
     }
 
     // MARK: 头部
@@ -76,21 +126,23 @@ struct ChatView: View {
         .background(.ultraThinMaterial)
         .overlay(Rectangle().fill(CC.line).frame(height: 0.5), alignment: .bottom)
         .confirmationDialog("聊天设置", isPresented: $showInfo, titleVisibility: .visible) {
+            if isGroup {
+                Button("群设置") { showGroupSettings = true }
+            } else if let p = directPeerId {
+                Button("查看资料") { nav.push(.profile(p)) }
+            }
             Button("清空聊天记录", role: .destructive) {
                 Task {
                     try? await CCAPI.shared.clearConversation(convId)
                     reload()
                 }
             }
-            if let p = directPeerId {
-                Button("查看资料") { nav.push(.profile(p)) }
-            }
             Button("取消", role: .cancel) {}
         }
     }
 
     private var directPeerId: String? {
-        guard convId.hasPrefix("d:") else { return nil }
+        guard !isGroup else { return nil }
         let parts = convId.dropFirst(2).split(separator: ":").map(String.init)
         return parts.first(where: { $0 != engine.myId })
     }
@@ -105,7 +157,16 @@ struct ChatView: View {
                         Text("打个招呼吧").font(.system(size: 13)).foregroundColor(CC.text3).padding(.top, 40)
                     }
                     ForEach(rows) { m in
-                        MessageBubble(row: m, mine: m.fromId == engine.myId, showName: convId.hasPrefix("g:"))
+                        MessageBubble(row: m,
+                                      mine: m.fromId == engine.myId,
+                                      showName: isGroup,
+                                      playing: playingId == m.id,
+                                      onTapVoice: { play(m) },
+                                      onTapImage: { url in openImage(url, localPath: m.localPath) },
+                                      onOpenPacket: { openPacketId = m.ref },
+                                      onOpenTransfer: { openTransferId = m.ref },
+                                      onRecall: { engine.recall(messageId: m.id, convId: convId); reload() },
+                                      onDelete: { LocalDB.shared.deleteMessage(id: m.id); reload() })
                             .id(m.id)
                     }
                 }
@@ -113,7 +174,9 @@ struct ChatView: View {
                 .padding(.vertical, 12)
             }
             .onChange(of: rows.count) { _ in
-                if let last = rows.last { withAnimation(.easeOut(duration: 0.18)) { proxy.scrollTo(last.id, anchor: .bottom) } }
+                if let last = rows.last {
+                    withAnimation(.easeOut(duration: 0.18)) { proxy.scrollTo(last.id, anchor: .bottom) }
+                }
             }
             .onAppear {
                 if let last = rows.last { proxy.scrollTo(last.id, anchor: .bottom) }
@@ -125,15 +188,20 @@ struct ChatView: View {
 
     private var composer: some View {
         VStack(spacing: 0) {
+            HStack(spacing: 14) {
+                iconButton("face.smiling") { showEmoji.toggle() }
+                iconButton("photo") { showAttach = true }
+                if isGroup { iconButton("at") { showAtPicker = true } }
+                iconButton("arrow.left.arrow.right") { showTransfer = true }
+                iconButton("yensign.circle") { showPacket = true }
+                iconButton("gamecontroller") { engine.toast = "在单聊里可以发起五子棋 / 四子棋 / 黑白棋对战" }
+                iconButton("mic") { toggleRecord() }
+                Spacer()
+            }
+            .padding(.horizontal, 12)
+            .padding(.top, 6)
+
             HStack(alignment: .bottom, spacing: 8) {
-                Button { showEmoji.toggle() } label: {
-                    Image(systemName: "face.smiling")
-                        .font(.system(size: 21)).foregroundColor(CC.text2)
-                }
-                Button { showAttach = true } label: {
-                    Image(systemName: "plus.circle")
-                        .font(.system(size: 21)).foregroundColor(CC.text2)
-                }
                 TextField("发消息…", text: $draft, axis: .vertical)
                     .lineLimit(1...4)
                     .font(.system(size: 15))
@@ -156,12 +224,12 @@ struct ChatView: View {
             }
             .padding(.horizontal, 10)
             .padding(.vertical, 8)
-            .background(.ultraThinMaterial)
 
             if showEmoji {
                 emojiPanel
             }
         }
+        .background(.ultraThinMaterial)
         .overlay(Rectangle().fill(CC.line).frame(height: 0.5), alignment: .top)
         .photosPicker(isPresented: $showAttach, selection: $pickerItem, matching: .images)
         .onChange(of: pickerItem) { item in
@@ -174,6 +242,36 @@ struct ChatView: View {
                 pickerItem = nil
             }
         }
+    }
+
+    private func iconButton(_ name: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: name)
+                .font(.system(size: 19))
+                .foregroundColor(CC.text2)
+                .frame(width: 26, height: 26)
+        }
+    }
+
+    private var recordingBar: some View {
+        HStack(spacing: 12) {
+            Image(systemName: "waveform.circle.fill")
+                .font(.system(size: 22)).foregroundColor(CC.green)
+            Text("正在录音 \(recorder.seconds)\"，再次点麦克风结束")
+                .font(.system(size: 13)).foregroundColor(CC.text)
+            Spacer()
+            Button("取消") {
+                recorder.cancel()
+            }
+            .font(.system(size: 13)).foregroundColor(CC.text3)
+            Button("发送") {
+                finishRecord()
+            }
+            .font(.system(size: 13, weight: .medium)).foregroundColor(CC.green)
+        }
+        .padding(.horizontal, 14).frame(height: 52)
+        .background(.ultraThinMaterial)
+        .overlay(Rectangle().fill(CC.line).frame(height: 0.5), alignment: .top)
     }
 
     private var emojiPanel: some View {
@@ -198,7 +296,9 @@ struct ChatView: View {
         }
         engine.openConvId = convId
         await engine.markRead(convId)
-        if let p = directPeerId { engine.ensureConversation(convId: "d:" + [engine.myId, p].sorted().joined(separator: ":")) }
+        if let p = directPeerId {
+            engine.ensureConversation(convId: "d:" + [engine.myId, p].sorted().joined(separator: ":"))
+        }
         await engine.ensureMessages(convId)
         reload()
     }
@@ -211,9 +311,11 @@ struct ChatView: View {
         let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty else { return }
         draft = ""
+        let ms = mentions
+        mentions = []
         sending = true
         Task {
-            do { try await engine.send(text: text, to: convId) }
+            do { try await engine.send(text: text, mentions: ms, to: convId) }
             catch { engine.toast = error.localizedDescription }
             sending = false
             reload()
@@ -224,6 +326,64 @@ struct ChatView: View {
         do { try await engine.send(image: img, to: convId); reload() }
         catch { engine.toast = error.localizedDescription }
     }
+
+    private func toggleRecord() {
+        if recorder.recording {
+            finishRecord()
+        } else {
+            if recorder.denied {
+                engine.toast = "没有麦克风权限，请在系统设置里打开"
+                return
+            }
+            recorder.start()
+        }
+    }
+
+    private func finishRecord() {
+        guard let (url, dur) = recorder.stop() else { return }
+        Task {
+            do { try await engine.sendVoice(fileURL: url, dur: dur, to: convId); reload() }
+            catch { engine.toast = error.localizedDescription }
+        }
+    }
+
+    private func openImage(_ url: String, localPath: String) {
+        if !localPath.isEmpty, let img = UIImage(contentsOfFile: localPath) {
+            viewerImage = img; return
+        }
+        Task {
+            if let img = await CCImageStore.shared.download(url) { viewerImage = img }
+        }
+    }
+
+    private func play(_ row: MsgRow) {
+        guard !row.url.isEmpty else { return }
+        if playingId == row.id {
+            player?.stop(); player = nil; playingId = nil; return
+        }
+        let abs = CCImageStore.absolute(row.url)
+        guard let u = URL(string: abs) else { return }
+        Task {
+            do {
+                let (data, _) = try await URLSession.shared.data(from: u)
+                let p = try AVAudioPlayer(data: data)
+                try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .default)
+                try? AVAudioSession.sharedInstance().setActive(true)
+                p.play()
+                player = p
+                playingId = row.id
+            } catch { engine.toast = "语音播放失败" }
+        }
+    }
+}
+
+private struct SheetId: Identifiable {
+    var id: String
+}
+
+private struct ImageBox: Identifiable {
+    var image: UIImage
+    var id: String { "\(image.hashValue)" }
 }
 
 // MARK: - 气泡
@@ -232,14 +392,20 @@ private struct MessageBubble: View {
     var row: MsgRow
     var mine: Bool
     var showName: Bool
+    var playing: Bool
+    var onTapVoice: () -> Void
+    var onTapImage: (String) -> Void
+    var onOpenPacket: () -> Void
+    var onOpenTransfer: () -> Void
+    var onRecall: () -> Void
+    var onDelete: () -> Void
+
     @State private var image: UIImage? = nil
 
     var body: some View {
         HStack(alignment: .top, spacing: 8) {
             if mine { Spacer(minLength: 40) }
-            if !mine {
-                CCAvatar(url: nil, name: row.fromName, size: 34)
-            }
+            if !mine { CCAvatar(url: nil, name: row.fromName, size: 34) }
             VStack(alignment: mine ? .trailing : .leading, spacing: 3) {
                 if showName && !mine {
                     Text(row.fromName).font(.system(size: 11)).foregroundColor(CC.text3)
@@ -248,6 +414,18 @@ private struct MessageBubble: View {
                 Text(CCTime.short(row.createdAt))
                     .font(.system(size: 9)).foregroundColor(CC.text3.opacity(0.8))
             }
+            .contextMenu {
+                if row.type == "text" && !row.text.isEmpty {
+                    Button("复制") { UIPasteboard.general.string = row.text }
+                }
+                if row.type == "image" {
+                    Button("查看大图") { onTapImage(row.url) }
+                }
+                if mine && !row.recalled && ["text", "image", "voice"].contains(row.type) {
+                    Button("撤回", role: .destructive) { onRecall() }
+                }
+                Button("删除", role: .destructive) { onDelete() }
+            }
             if mine { CCAvatar(url: nil, name: row.fromName, size: 34) }
             if !mine { Spacer(minLength: 40) }
         }
@@ -255,29 +433,40 @@ private struct MessageBubble: View {
 
     @ViewBuilder private var content: some View {
         if row.recalled {
-            Text(row.fromName + " 撤回了一条消息")
+            Text((mine ? "你" : row.fromName) + " 撤回了一条消息")
                 .font(.system(size: 11)).foregroundColor(CC.text3)
         } else {
             switch row.type {
             case "image":
                 imageBubble
             case "voice":
-                HStack(spacing: 6) {
-                    Image(systemName: "waveform").font(.system(size: 13))
-                    Text("\(row.dur)\"").font(.system(size: 13))
+                Button(action: onTapVoice) {
+                    HStack(spacing: 6) {
+                        Image(systemName: playing ? "waveform" : "play.circle.fill")
+                            .font(.system(size: 14))
+                        Text("\(row.dur > 0 ? row.dur : 1)\"")
+                            .font(.system(size: 13))
+                    }
+                    .padding(.horizontal, 12).padding(.vertical, 9)
+                    .background(mine ? CC.bubbleMe : CC.bubbleOther)
+                    .foregroundColor(mine ? CC.bubbleMeText : CC.text)
+                    .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
                 }
-                .padding(.horizontal, 12).padding(.vertical, 9)
-                .background(mine ? CC.bubbleMe : CC.bubbleOther)
-                .foregroundColor(mine ? CC.bubbleMeText : CC.text)
-                .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
-            case "packet":
-                card("红包", icon: "yensign.circle.fill", color: CC.danger, note: row.text)
+            case "redpacket", "packet":
+                Button(action: onOpenPacket) {
+                    card("红包", icon: "yensign.circle.fill",
+                         color: CC.danger, note: row.text.isEmpty ? "恭喜发财，大吉大利" : row.text)
+                }
             case "transfer":
-                card("转账", icon: "arrow.left.arrow.right.circle.fill", color: CC.green, note: row.text)
+                Button(action: onOpenTransfer) {
+                    card("转账", icon: "arrow.left.arrow.right.circle.fill",
+                         color: CC.green, note: row.text)
+                }
             case "game":
                 card("小游戏", icon: "gamecontroller.fill", color: Color.purple, note: row.text)
             case "system":
                 Text(row.text).font(.system(size: 11)).foregroundColor(CC.text3)
+                    .frame(maxWidth: 260)
             default:
                 Text(row.text)
                     .font(.system(size: 15))
@@ -296,6 +485,7 @@ private struct MessageBubble: View {
                 Image(uiImage: img).resizable().scaledToFit()
                     .frame(maxWidth: 200, maxHeight: 260)
                     .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                    .onTapGesture { onTapImage(row.url) }
             } else {
                 RoundedRectangle(cornerRadius: 8, style: .continuous)
                     .fill(CC.hover).frame(width: 150, height: 150)

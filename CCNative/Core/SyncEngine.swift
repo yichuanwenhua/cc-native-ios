@@ -293,6 +293,54 @@ final class SyncEngine: ObservableObject {
         try? await CCAPI.shared.markRead(convId: convId)
     }
 
+    // MARK: - 钱 / 语音 / 其他类型的发送
+
+    /// 服务端余额是「分」，这里统一回写
+    func applyBalance(_ fen: Double) {
+        guard var u = me else { return }
+        u.balance = fen
+        me = u
+        saveMe()
+    }
+
+    /// 已经拿到服务端返回的消息对象（红包、转账、语音等），统一落库并刷新
+    func acceptSent(_ msg: CCMessage, convId: String) {
+        LocalDB.shared.saveMessage(msg)
+        LocalDB.shared.touchConversation(convId: convId, preview: msg.preview,
+                                         type: msg.type, at: msg.createdAt)
+        LocalDB.shared.clearUnread(convId: convId)
+        reloadLocal()
+        NotificationCenter.default.post(name: .ccMessagesChanged, object: convId)
+    }
+
+    func send(text: String, mentions: [String], to convId: String) async throws {
+        let r = try await CCAPI.shared.sendText(convId: convId, text: text, mentions: mentions)
+        acceptSent(r.message, convId: convId)
+    }
+
+    func sendVoice(fileURL: URL, dur: Int, to convId: String) async throws {
+        guard let data = try? Data(contentsOf: fileURL) else {
+            throw CCAPIError(message: "录音文件读取失败")
+        }
+        let b64 = data.base64EncodedString()
+        let up = try await CCAPI.shared.call("/upload", method: "POST",
+                                             body: ["data": "data:audio/mp4;base64,\(b64)"],
+                                             as: CCUploadResult.self)
+        let r = try await CCAPI.shared.sendVoice(convId: convId, url: up.url, dur: dur)
+        acceptSent(r.message, convId: convId)
+        try? FileManager.default.removeItem(at: fileURL)
+    }
+
+    func recall(messageId: String, convId: String) async {
+        do {
+            try await CCAPI.shared.recallMessage(id: messageId, convId: convId)
+            LocalDB.shared.markRecalled(messageId: messageId)
+            NotificationCenter.default.post(name: .ccMessagesChanged, object: convId)
+        } catch {
+            toast = error.localizedDescription
+        }
+    }
+
     /// 一对一会话 id 规则（和服务端一致：d:小id:大id）
     func convId(with peer: CCUser) -> String {
         "d:" + [myId, peer.id].sorted().joined(separator: ":")

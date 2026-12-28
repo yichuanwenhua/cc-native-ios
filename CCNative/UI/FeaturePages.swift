@@ -223,7 +223,7 @@ struct VipCenterPage: View {
                         if let n = p.note { Text(n).font(.system(size: 11)).foregroundColor(CC.text3) }
                     }
                     Spacer()
-                    Text(String(format: "¥%.2f", p.price ?? 0))
+                    Text(String(format: "¥%.2f", (p.price ?? 0) / 100))
                         .font(.system(size: 15, weight: .semibold)).foregroundColor(CC.gold2)
                     Button("开通") { purchase(p) }
                         .font(.system(size: 13, weight: .medium)).foregroundColor(.white)
@@ -310,7 +310,7 @@ struct WalletPage: View {
                 VStack(spacing: 14) {
                     VStack(alignment: .leading, spacing: 6) {
                         Text("零钱余额").font(.system(size: 12)).foregroundColor(CC.text3)
-                        Text(String(format: "¥%.2f", balance))
+                        Text(String(format: "¥%.2f", balance / 100))
                             .font(.system(size: 30, weight: .semibold)).foregroundColor(CC.text)
                         Text("零钱由平台统一充值，不支持自行充值")
                             .font(.system(size: 11)).foregroundColor(CC.text3)
@@ -337,7 +337,7 @@ struct WalletPage: View {
                                     }
                                 }
                                 Spacer()
-                                Text(String(format: "%@%.2f", t.isIncome ? "+" : "-", abs(t.amount ?? 0)))
+                                Text(String(format: "%@%.2f", t.isIncome ? "+" : "-", abs(t.amount ?? 0) / 100))
                                     .font(.system(size: 15, weight: .medium))
                                     .foregroundColor(t.isIncome ? CC.green : CC.text)
                             }
