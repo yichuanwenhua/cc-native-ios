@@ -214,6 +214,10 @@ final class SyncEngine: ObservableObject {
             reloadLocal()
             NotificationCenter.default.post(name: .ccMessagesChanged, object: m.convId)
 
+        case "call":
+            let payload = obj
+            Task { @MainActor in CallManager.shared.onSignal(payload) }
+
         case "typing":
             guard let cid = obj["convId"] as? String,
                   let uid = obj["userId"] as? String, uid != myId else { return }

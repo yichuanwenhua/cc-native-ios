@@ -221,6 +221,13 @@ struct ChatView: View {
                 }
             }
             Spacer()
+            if canCall {
+                Button { startCall() } label: {
+                    CCIconView("i-phone", size: 19, color: CC.text2)
+                        .frame(width: 32, height: 32)
+                }
+                .buttonStyle(.plain)
+            }
             Button { if isGroup { showGroupSettings = true } else { showChatInfo = true } } label: {
                 CCIconView("i-more-horizontal", size: 19, color: CC.text2)
                     .font(.system(size: 18, weight: .semibold))
@@ -237,6 +244,20 @@ struct ChatView: View {
     private var headerAvatar: String? {
         guard let c = engine.conversations.first(where: { $0.convId == convId }) else { return nil }
         return c.peerAvatarImage
+    }
+
+    /// 网页版 renderChatHeader：单聊且对方不是平台官号才给通话按钮
+    private var canCall: Bool {
+        guard !isGroup, let p = peer else { return false }
+        return p.officialType != "platform" && p.id != engine.myId
+    }
+
+    private func startCall() {
+        guard let p = peer else {
+            engine.toast = "通话对象信息还没加载好，稍后再试"
+            return
+        }
+        CallManager.shared.start(with: p)
     }
 
     private func loadGroup() {

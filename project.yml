@@ -12,6 +12,11 @@ settings:
     SWIFT_VERSION: "5.0"
     MARKETING_VERSION: "1.0.0"
     CURRENT_PROJECT_VERSION: "1"
+packages:
+  WebRTC:
+    url: https://github.com/stasel/WebRTC.git
+    exactVersion: 141.0.0
+
 targets:
   CCNative:
     type: application
@@ -29,5 +34,6 @@ targets:
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         ENABLE_PREVIEWS: YES
     dependencies:
+      - package: WebRTC
       - sdk: UserNotifications.framework
       - sdk: PhotosUI.framework

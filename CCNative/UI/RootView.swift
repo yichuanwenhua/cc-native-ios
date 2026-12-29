@@ -71,6 +71,10 @@ struct RootView: View {
                     .transition(.opacity)
             }
 
+            if loggedIn {
+                CallOverlayHost()
+            }
+
             if let toast = engine.toast {
                 VStack {
                     CCToast(text: toast)

@@ -132,6 +132,19 @@ struct ProfilePage: View {
                     .background(CC.green)
                     .clipShape(RoundedRectangle(cornerRadius: CC.rMd, style: .continuous))
             }
+            // 语音通话：网页版把「送会员」的位置改成了音频通话
+            if isFriend, let u = user, u.officialType != "platform" {
+                Button { CallManager.shared.start(with: u) } label: {
+                    HStack(spacing: 6) {
+                        CCIconView("i-phone", size: 16, color: CC.greenDark)
+                        Text("语音通话").font(.system(size: 13.5, weight: .medium)).foregroundColor(CC.greenDark)
+                    }
+                    .frame(maxWidth: .infinity).frame(height: 40)
+                    .background(CC.greenSoft)
+                    .clipShape(RoundedRectangle(cornerRadius: CC.rMd, style: .continuous))
+                }
+                .buttonStyle(.plain)
+            }
             HStack(spacing: 8) {
                 Button { showRemark = true } label: {
                     Text("设置备注")

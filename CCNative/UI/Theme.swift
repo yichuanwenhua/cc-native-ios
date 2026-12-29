@@ -349,3 +349,9 @@ enum CCTime {
         return f.string(from: d)
     }
 }
+
+extension Color {
+    init(hexInt v: UInt32) {
+        self = Color(UIColor(hexInt: v))
+    }
+}
