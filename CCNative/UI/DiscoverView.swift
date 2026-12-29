@@ -1,10 +1,32 @@
 import SwiftUI
 
-/// 发现页：顶部两张主入口卡（朋友圈 / 同频聊天）+ 入口列表，文案与网页版逐字一致
+/// 发现页：与网页版 renderDiscover 一致
+/// 一张卡两行主入口（朋友圈第一、同频聊天第二）+ 一张连续列表（附近的人/小游戏/福利活动/扫一扫/话题广场）
 @MainActor
 struct DiscoverView: View {
     @EnvironmentObject private var nav: CCNav
-    @EnvironmentObject private var engine: SyncEngine
+
+    private struct Item: Identifiable {
+        let key: String
+        let icon: String
+        let title: String
+        let sub: String
+        let tone: Tone
+        var act: () -> Void
+        var id: String { key }
+    }
+
+    enum Tone {
+        case soc, fun, tool
+        var fg: Color {
+            switch self {
+            case .soc: return CC.green
+            case .fun: return Color(red: 224 / 255, green: 154 / 255, blue: 44 / 255)
+            case .tool: return Color(red: 58 / 255, green: 122 / 255, blue: 254 / 255)
+            }
+        }
+        var bg: Color { fg.opacity(0.13) }
+    }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -19,70 +41,67 @@ struct DiscoverView: View {
 
             ScrollView {
                 VStack(spacing: 14) {
-                    HStack(spacing: 10) {
-                        heroCard(title: "朋友圈", subtitle: "看看好友最近的动态",
-                                 icon: "photo.on.rectangle.angled", tint: Color(red: 0.36, green: 0.62, blue: 0.98)) {
-                            nav.push(.moments)
-                        }
-                        heroCard(title: "同频聊天", subtitle: "全平台的人都在这里，随时开聊",
-                                 icon: "dot.radiowaves.left.and.right", tint: CC.green) {
-                            nav.push(.square)
-                        }
-                    }
-                    .padding(.horizontal, 12)
-                    .padding(.top, 12)
-
-                    CCGroup {
-                        CCRow(icon: "location.circle.fill", iconColor: Color(red: 0.36, green: 0.62, blue: 0.98),
-                              title: "附近的人", subtitle: "看看身边谁也在用 CC") { nav.push(.nearby) }
-                        CCDivider()
-                        CCRow(icon: "gamecontroller.fill", iconColor: Color(red: 0.62, green: 0.45, blue: 0.9),
-                              title: "小游戏", subtitle: "五子棋、四子棋、黑白棋") { nav.push(.games) }
-                        CCDivider()
-                        CCRow(icon: "gift.fill", iconColor: CC.gold2,
-                              title: "福利活动", subtitle: "每日签到、新人礼包、会员特权") { nav.push(.welfare) }
-                        CCDivider()
-                        CCRow(icon: "qrcode.viewfinder", iconColor: CC.green,
-                              title: "扫一扫", subtitle: "扫二维码加好友、亮出我的码") { nav.push(.scan) }
-                        CCDivider()
-                        CCRow(icon: "text.bubble.fill", iconColor: Color(red: 0.93, green: 0.53, blue: 0.3),
-                              title: "话题广场", subtitle: "一起聊点有意思的") { nav.push(.topics) }
-                    }
-
+                    card(heroItems)
+                    card(listItems)
                     Text("更多功能陆续上线")
-                        .font(.system(size: 12)).foregroundColor(CC.text3)
+                        .font(.system(size: 11.5)).foregroundColor(CC.text3)
                         .frame(maxWidth: .infinity)
-                        .padding(.vertical, 14)
+                        .padding(.top, 2).padding(.bottom, 24)
                 }
+                .padding(.horizontal, 12)
+                .padding(.top, 14)
             }
         }
         .background(CC.bg)
     }
 
-    private func heroCard(title: String, subtitle: String, icon: String, tint: Color,
-                          action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            VStack(alignment: .leading, spacing: 8) {
-                HStack {
-                    CCIconView(icon, size: 22)
-                        .font(.system(size: 20, weight: .semibold))
-                        .foregroundColor(.white)
-                        .frame(width: 36, height: 36)
-                        .background(tint)
-                        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-                    Spacer()
-                    CCIconView("chevron.right", size: 13, color: CC.text3.opacity(0.8))
-                        .font(.system(size: 12, weight: .semibold))
-                        .foregroundColor(CC.text3)
+    private var heroItems: [Item] {
+        [
+            Item(key: "moments", icon: "i-image", title: "朋友圈", sub: "看看好友最近的动态", tone: .soc) { nav.push(.moments) },
+            Item(key: "square", icon: "i-messages-square", title: "同频聊天", sub: "全平台的人都在这里，随时开聊", tone: .soc) { nav.push(.square) },
+        ]
+    }
+
+    private var listItems: [Item] {
+        [
+            Item(key: "nearby", icon: "i-map-pin", title: "附近的人", sub: "看看身边谁也在用 CC", tone: .soc) { nav.push(.nearby) },
+            Item(key: "games", icon: "i-gamepad", title: "小游戏", sub: "五子棋、四子棋、黑白棋", tone: .fun) { nav.push(.games) },
+            Item(key: "welfare", icon: "i-gift", title: "福利活动", sub: "每日签到、新人礼包、会员特权", tone: .fun) { nav.push(.welfare) },
+            Item(key: "scan", icon: "i-qr-code", title: "扫一扫", sub: "扫二维码加好友、亮出我的码", tone: .tool) { nav.push(.scan) },
+            Item(key: "topics", icon: "i-hash", title: "话题广场", sub: "一起聊点有意思的", tone: .tool) { nav.push(.topics) },
+        ]
+    }
+
+    private func card(_ items: [Item]) -> some View {
+        VStack(spacing: 0) {
+            ForEach(Array(items.enumerated()), id: \.element.id) { i, it in
+                if i > 0 {
+                    Rectangle().fill(CC.line).frame(height: 1).padding(.leading, 61)
                 }
-                Text(title).font(.system(size: 15, weight: .semibold)).foregroundColor(CC.text)
-                Text(subtitle).font(.system(size: 11)).foregroundColor(CC.text3)
-                    .lineLimit(2).fixedSize(horizontal: false, vertical: true)
+                Button { it.act() } label: { row(it) }.buttonStyle(CCRowButtonStyle())
             }
-            .padding(12)
-            .frame(maxWidth: .infinity, minHeight: 110, alignment: .topLeading)
-            .ccCard(radius: CC.rLg)
         }
-        .buttonStyle(CCRowButtonStyle())
+        .background(CC.card)
+        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .shadow(color: .black.opacity(0.04), radius: 6, y: 1)
+    }
+
+    private func row(_ it: Item) -> some View {
+        HStack(spacing: 11) {
+            ZStack {
+                RoundedRectangle(cornerRadius: 12, style: .continuous).fill(it.tone.bg)
+                CCIconView(it.icon, size: 21, color: it.tone.fg)
+            }
+            .frame(width: 38, height: 38)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(it.title).font(.system(size: 14.5, weight: .medium)).foregroundColor(CC.text)
+                Text(it.sub).font(.system(size: 11.5)).foregroundColor(CC.text3)
+                    .lineLimit(1)
+            }
+            Spacer(minLength: 2)
+            CCIconView("i-chevron-right", size: 15, color: CC.text3.opacity(0.7))
+        }
+        .padding(.horizontal, 12).padding(.vertical, 11)
+        .contentShape(Rectangle())
     }
 }
