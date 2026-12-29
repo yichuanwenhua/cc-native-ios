@@ -22,14 +22,20 @@ struct ContactsView: View {
         return list
     }
 
+    private struct LetterSection: Identifiable {
+        let letter: String
+        let users: [CCUser]
+        var id: String { letter }
+    }
+
     /// 分字母段：与网页版 nameInitial 一致（英文取首字母大写，中文按拼音边界，其余归 #）
-    private var sections: [(String, [CCUser])] {
+    private var sections: [LetterSection] {
         var map: [String: [CCUser]] = [:]
         for f in friends { map[CCContactIndex.initial(f.displayName), default: []].append(f) }
         var keys = "ABCDEFGHIJKLMNOPQRSTUVWXYZ".filter { map[String($0)] != nil }.map { String($0) }
         if map["#"] != nil { keys.append("#") }
         return keys.map { k in
-            (k, (map[k] ?? []).sorted { zhCompare($0.displayName, $1.displayName) })
+            LetterSection(letter: k, users: (map[k] ?? []).sorted { zhCompare($0.displayName, $1.displayName) })
         }
     }
 
@@ -74,12 +80,12 @@ struct ContactsView: View {
                             .font(.system(size: 13)).foregroundColor(CC.text3)
                             .frame(maxWidth: .infinity).padding(.vertical, 26)
                     } else {
-                        ForEach(sections, id: \.0) { sec in
-                            Text(sec.0)
+                        ForEach(sections) { sec in
+                            Text(sec.letter)
                                 .font(.system(size: 11.5, weight: .semibold)).foregroundColor(CC.text3)
                                 .frame(maxWidth: .infinity, alignment: .leading)
                                 .padding(.horizontal, 12).padding(.top, 10).padding(.bottom, 3)
-                            ForEach(sec.1) { f in
+                            ForEach(sec.users) { f in
                                 Button { nav.push(.profile(f.id)) } label: { friendRow(f) }
                                     .buttonStyle(CCRowButtonStyle())
                             }

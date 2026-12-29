@@ -38,9 +38,9 @@ struct CCUser: Codable, Identifiable {
     var vipLevelName: String? { vip?.objectValue?["level"]?.stringValue }
     /// 会员到期日（网页版 vip.expiresAt，秒）
     var vipExpiresAt: Int? {
-        if let n = vip?.objectValue?["expiresAt"]?.intValue, n > 0 { return n }
-        if let d = vip?.objectValue?["expiresAt"]?.doubleValue, d > 0 { return Int(d / 1000 > 1_000_000_000 ? d / 1000 : d) }
-        return nil
+        guard let n = vip?.objectValue?["expiresAt"]?.intValue, n > 0 else { return nil }
+        // 兼容毫秒时间戳
+        return n > 1_000_000_000_000 ? n / 1000 : n
     }
     /// 到期显示：与网页版 fmtDay 一致，形如「2026-12-31」
     var vipExpireText: String? {
