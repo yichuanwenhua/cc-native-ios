@@ -108,19 +108,19 @@ extension View {
 enum CCIcon {
     static func tab(_ name: String) -> String {
         switch name {
-        case "chat": return "bubble.left.and.bubble.right"
-        case "contacts": return "person.2"
-        case "discover": return "safari"
-        case "me": return "person.crop.circle"
+        case "chat": return "i-message-circle"
+        case "contacts": return "i-users"
+        case "discover": return "i-compass"
+        case "me": return "i-user-round"
         default: return "circle"
         }
     }
     static func tabFilled(_ name: String) -> String {
         switch name {
-        case "chat": return "bubble.left.and.bubble.right.fill"
-        case "contacts": return "person.2.fill"
-        case "discover": return "safari.fill"
-        case "me": return "person.crop.circle.fill"
+        case "chat": return "i-message-circle"
+        case "contacts": return "i-users"
+        case "discover": return "i-compass"
+        case "me": return "i-user-round"
         default: return "circle.fill"
         }
     }

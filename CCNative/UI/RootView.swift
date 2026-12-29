@@ -10,7 +10,7 @@ enum CCTab: String, CaseIterable, Identifiable {
         case .chat: return "消息"
         case .contacts: return "通讯录"
         case .discover: return "发现"
-        case .me: return "我的"
+        case .me: return "我"
         }
     }
     var icon: String { CCIcon.tab(rawValue) }
