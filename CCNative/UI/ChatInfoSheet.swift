@@ -179,7 +179,7 @@ struct ChatInfoSheet: View {
             do {
                 try await CCAPI.shared.deleteFriend(peerId)
                 engine.toast = "已删除好友"
-                await engine.bootstrap()
+                try? await engine.bootstrap()
                 busy = false
                 onChanged()
                 dismiss()

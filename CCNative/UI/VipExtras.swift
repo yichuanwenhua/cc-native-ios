@@ -171,7 +171,7 @@ struct VipGiftSheet: View {
                 let r = try await CCAPI.shared.vipGift(userId: picked, months: months, note: note.trimmed)
                 balance = r.balance ?? balance
                 engine.toast = "已赠送 \(r.target?.displayName ?? "好友") \(r.months ?? months) 个月会员"
-                await engine.bootstrap()
+                try? await engine.bootstrap()
                 busy = false
                 dismiss()
             } catch {

@@ -180,13 +180,8 @@ struct ChatView: View {
 
     /// 聊天头部头像（网页版 #chatPeer）
     private var headerAvatar: String? {
-        if isGroup {
-            if let c = engine.conversations.first(where: { $0.convId == convId }) { return c.avatarImage }
-            return nil
-        }
-        guard let p = directPeerId else { return nil }
-        return engine.friends.first(where: { $0.id == p })?.avatarImage
-            ?? engine.conversations.first(where: { $0.convId == convId })?.avatarImage
+        guard let c = engine.conversations.first(where: { $0.convId == convId }) else { return nil }
+        return c.peerAvatarImage
     }
 
     private var directPeerId: String? {
