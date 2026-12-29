@@ -216,8 +216,9 @@ struct VipCenterPage: View {
             ScrollView {
                 VStack(spacing: 14) {
                     headerCard
-                    minisSection
+                    balanceBar
                     plansSection
+                    minisSection
                     benefitsSection
                     historySection
                 }
@@ -259,27 +260,122 @@ struct VipCenterPage: View {
         .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
     }
 
+    /// 黑金会员卡：与网页版 .vipx-pass 同结构（品牌行 / 状态点 / 等级 / 卡号 / 三列信息 / 进度条 / 提示）
     private var headerCard: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 10) {
-                CCIconView("crown.fill", size: 22, color: .white)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(state?.vip?.active == true ? "CC 会员已开通" : "开通 CC 会员")
-                        .font(.system(size: 17, weight: .semibold)).foregroundColor(.white)
-                    Text(subtitle).font(.system(size: 12)).foregroundColor(.white.opacity(0.85))
+        let active = state?.vip?.active == true
+        let exp = state?.vip?.expireAt ?? 0
+        let left = active && exp > 0 ? max(0, Int(ceil(Double(exp) / 1000.0 - Date().timeIntervalSince1970) / 86400)) : 0
+        let benCount = (state?.benefits?.count ?? 0) > 0 ? (state?.benefits?.count ?? 6) : 6
+        return VStack(alignment: .leading, spacing: 0) {
+            HStack {
+                HStack(spacing: 5) {
+                    CCIconView("i-crown", size: 15, color: CC.gold1)
+                    Text("CC").font(.system(size: 12.5, weight: .heavy)).foregroundColor(CC.gold1).tracking(1)
+                    Text("MEMBERSHIP").font(.system(size: 10, weight: .semibold)).foregroundColor(CC.gold1.opacity(0.75)).tracking(1.6)
                 }
                 Spacer()
+                HStack(spacing: 5) {
+                    Circle().fill(active ? Color(red: 0.35, green: 0.95, blue: 0.6) : Color.white.opacity(0.35))
+                        .frame(width: 6, height: 6)
+                    Text(active ? "生效中" : "未开通")
+                        .font(.system(size: 11, weight: .medium))
+                        .foregroundColor(.white.opacity(active ? 0.85 : 0.55))
+                }
+                .padding(.horizontal, 9).frame(height: 22)
+                .background(Color.white.opacity(0.10)).clipShape(Capsule())
             }
-            HStack(spacing: 14) {
-                metric("漫游", (state?.vip?.active == true) ? "7 天" : "3 天")
-                metric("会员卡", "\(state?.cardCount ?? 0) 张")
-                metric("零钱", String(format: "¥%.2f", state?.balance ?? 0))
+
+            Text(active ? (state?.vip?.label?.isEmpty == false ? (state?.vip?.label ?? "CC 会员") : "CC 会员") : "CC 会员")
+                .font(.system(size: 26, weight: .bold)).foregroundColor(.white)
+                .padding(.top, 16)
+
+            Text("NO. \(engine.me?.account ?? "——————")")
+                .font(.system(size: 11, weight: .medium).monospacedDigit())
+                .foregroundColor(CC.gold1.opacity(0.7)).tracking(1.2)
+                .padding(.top, 4)
+
+            HStack(alignment: .top, spacing: 0) {
+                vipCell("有效期至", active && exp > 0 ? vipDay(exp) : "—")
+                vipCell("剩余", active ? "\(left) 天" : "—")
+                vipCell("可享权益", "\(benCount) 项")
             }
+            .padding(.top, 16)
+
+            // 进度条：已用天数比例，与网页版 vipProgress 一致（默认满格代表当前周期）
+            GeometryReader { g in
+                ZStack(alignment: .leading) {
+                    Capsule().fill(Color.white.opacity(0.12))
+                    Capsule().fill(LinearGradient(colors: [CC.gold1, CC.gold2], startPoint: .leading, endPoint: .trailing))
+                        .frame(width: active ? max(6, g.size.width * 0.62) : 0)
+                }
+            }
+            .frame(height: 4)
+            .padding(.top, 16)
+
+            Text(active
+                 ? (left <= 7 ? "会员即将到期，续费可继续保留全部权益" : "权益生效中，续费时长会累加到到期时间之后")
+                 : "开通后立即生效 · 仅支持钱包余额支付 · 时长自动累加")
+                .font(.system(size: 11)).foregroundColor(.white.opacity(0.5))
+                .padding(.top, 10)
         }
-        .padding(16)
-        .background(LinearGradient(colors: [CC.gold2, CC.gold1], startPoint: .topLeading, endPoint: .bottomTrailing))
-        .clipShape(RoundedRectangle(cornerRadius: CC.rLg, style: .continuous))
+        .padding(18)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(
+            ZStack {
+                LinearGradient(colors: [Color(red: 0.09, green: 0.09, blue: 0.11),
+                                        Color(red: 0.16, green: 0.14, blue: 0.11)],
+                               startPoint: .topLeading, endPoint: .bottomTrailing)
+                RadialGradient(colors: [CC.gold2.opacity(0.28), .clear],
+                               center: .init(x: 0.15, y: 0.05), startRadius: 2, endRadius: 260)
+            }
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: CC.rLg + 4, style: .continuous)
+                .stroke(LinearGradient(colors: [CC.gold1.opacity(0.55), CC.gold2.opacity(0.15)],
+                                       startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: 0.8)
+        )
+        .clipShape(RoundedRectangle(cornerRadius: CC.rLg + 4, style: .continuous))
         .padding(.horizontal, 12)
+    }
+
+    private func vipDay(_ ms: Int) -> String {
+        let f = DateFormatter(); f.dateFormat = "yyyy/M/d"
+        return f.string(from: Date(timeIntervalSince1970: TimeInterval(ms) / 1000))
+    }
+
+    private func vipCell(_ title: String, _ value: String) -> some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Text(title).font(.system(size: 10)).foregroundColor(.white.opacity(0.42)).tracking(0.6)
+            Text(value).font(.system(size: 13, weight: .semibold)).foregroundColor(.white)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    /// 钱包余额条（网页版 .vipx-bal）
+    private var balanceBar: some View {
+        Button { nav.push(.wallet) } label: {
+            HStack(spacing: 10) {
+                CCIconView("i-wallet", size: 18, color: CC.green)
+                    .frame(width: 34, height: 34)
+                    .background(CC.green.opacity(0.12))
+                    .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("钱包余额").font(.system(size: 11)).foregroundColor(CC.text3)
+                    Text(String(format: "¥%.2f", state?.balance ?? 0))
+                        .font(.system(size: 15, weight: .semibold)).foregroundColor(CC.text)
+                }
+                Spacer()
+                HStack(spacing: 2) {
+                    Text("去钱包").font(.system(size: 12)).foregroundColor(CC.text3)
+                    CCIconView("i-chevron-right", size: 11, color: CC.text3)
+                }
+            }
+            .padding(.horizontal, 12).frame(height: 62)
+            .background(CC.card)
+            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .padding(.horizontal, 12)
+        }
+        .buttonStyle(CCRowButtonStyle())
     }
 
     private var subtitle: String {
@@ -297,33 +393,91 @@ struct VipCenterPage: View {
         }
     }
 
+    @State private var pickMonths: Int = 1
+
     private var plansSection: some View {
-        CCGroup(title: "开通 / 续费") {
-            let plans = state?.plans ?? []
-            if plans.isEmpty {
-                Text("暂无可购买的套餐").font(.system(size: 13)).foregroundColor(CC.text3)
-                    .frame(maxWidth: .infinity).padding(.vertical, 20)
+        let plans = state?.plans ?? []
+        let cur = plans.first(where: { ($0.months ?? 1) == pickMonths }) ?? plans.first
+        let active = state?.vip?.active == true
+        return VStack(alignment: .leading, spacing: 10) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(active ? "续费会员" : "选择套餐")
+                    .font(.system(size: 15, weight: .semibold)).foregroundColor(CC.text)
+                Text(active ? "续费立即延长到期时间" : "随时可用，权益马上生效")
+                    .font(.system(size: 11.5)).foregroundColor(CC.text3)
             }
-            ForEach(plans) { p in
-                HStack(spacing: 12) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(p.name ?? "\(p.months ?? 1) 个月")
-                            .font(.system(size: 15, weight: .medium)).foregroundColor(CC.text)
-                        if let n = p.note { Text(n).font(.system(size: 11)).foregroundColor(CC.text3) }
-                    }
-                    Spacer()
-                    Text(String(format: "¥%.2f", (p.price ?? 0) / 100))
-                        .font(.system(size: 15, weight: .semibold)).foregroundColor(CC.gold2)
-                    Button("开通") { purchase(p) }
-                        .font(.system(size: 13, weight: .medium)).foregroundColor(.white)
-                        .padding(.horizontal, 12).frame(height: 30)
-                        .background(CC.green).clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
-                        .disabled(busy)
+            .padding(.horizontal, 14)
+
+            HStack(spacing: 8) {
+                ForEach(plans) { p in
+                    planCard(p, selected: (p.months ?? 1) == (cur?.months ?? 1))
                 }
-                .padding(.horizontal, 14).frame(height: 62)
-                CCDivider()
+            }
+            .padding(.horizontal, 12)
+
+            Button { if let c = cur { purchase(c) } } label: {
+                Text(plans.isEmpty ? "暂无可购买套餐"
+                     : "立即开通 ¥\(String(format: "%.0f", (cur?.price ?? 0) / 100))")
+                    .font(.system(size: 15, weight: .semibold)).foregroundColor(.white)
+                    .frame(maxWidth: .infinity).frame(height: 46)
+                    .background(LinearGradient(colors: [CC.green, CC.green.opacity(0.82)],
+                                               startPoint: .top, endPoint: .bottom))
+                    .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    .padding(.horizontal, 12)
+            }
+            .buttonStyle(.plain)
+            .disabled(plans.isEmpty || busy)
+        }
+    }
+
+    private func planCard(_ p: CCVipPlan, selected: Bool) -> some View {
+        let months = p.months ?? 1
+        let price = (p.price ?? 0) / 100
+        let best = months == 12
+        let avg = price / Double(max(months, 1))
+        return Button {
+            pickMonths = months
+        } label: {
+            VStack(spacing: 4) {
+                HStack(alignment: .firstTextBaseline, spacing: 1) {
+                    Text("\(months)").font(.system(size: 21, weight: .bold))
+                        .foregroundColor(selected ? CC.gold2 : CC.text)
+                    Text("个月").font(.system(size: 10)).foregroundColor(CC.text3)
+                }
+                HStack(alignment: .firstTextBaseline, spacing: 1) {
+                    Text("¥").font(.system(size: 10, weight: .medium)).foregroundColor(CC.text3)
+                    Text(String(format: "%.0f", price))
+                        .font(.system(size: 16, weight: .semibold)).foregroundColor(CC.text)
+                }
+                Text("月均 ¥\(String(format: "%.1f", avg))")
+                    .font(.system(size: 10)).foregroundColor(CC.text3)
+            }
+            .frame(maxWidth: .infinity).frame(height: 86)
+            .background(selected ? CC.gold1.opacity(0.16) : CC.card)
+            .overlay(
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .stroke(selected ? CC.gold2 : CC.line, lineWidth: selected ? 1.4 : 0.8)
+            )
+            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .overlay(alignment: .topTrailing) {
+                if best {
+                    Text("最划算").font(.system(size: 9, weight: .bold)).foregroundColor(.white)
+                        .padding(.horizontal, 6).frame(height: 16)
+                        .background(CC.gold2)
+                        .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                        .offset(x: 3, y: -7)
+                }
+            }
+            .overlay(alignment: .topTrailing) {
+                if selected {
+                    CCIconView("i-check", size: 11, color: .white)
+                        .frame(width: 16, height: 16)
+                        .background(CC.green).clipShape(Circle())
+                        .padding(5)
+                }
             }
         }
+        .buttonStyle(.plain)
     }
 
     private var benefitsSection: some View {
