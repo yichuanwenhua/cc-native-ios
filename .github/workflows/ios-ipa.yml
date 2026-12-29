@@ -85,7 +85,7 @@ jobs:
   # iOS 模拟器（虚拟机）跑一遍，逐页截图，给 UI 对齐做验收
   simshots:
     if: github.event_name == 'push' || inputs.mode == 'shots' || inputs.mode == 'both'
-    runs-on: macos-14
+    runs-on: macos-15
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
