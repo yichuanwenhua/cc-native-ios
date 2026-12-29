@@ -64,14 +64,14 @@ struct DiscoverView: View {
         Button(action: action) {
             VStack(alignment: .leading, spacing: 8) {
                 HStack {
-                    Image(systemName: icon)
+                    CCIconView(icon, size: 22)
                         .font(.system(size: 20, weight: .semibold))
                         .foregroundColor(.white)
                         .frame(width: 36, height: 36)
                         .background(tint)
                         .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
                     Spacer()
-                    Image(systemName: "chevron.right")
+                    CCIconView("chevron.right", size: 13, color: CC.text3.opacity(0.8))
                         .font(.system(size: 12, weight: .semibold))
                         .foregroundColor(CC.text3)
                 }

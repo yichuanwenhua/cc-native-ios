@@ -38,7 +38,7 @@ struct SessionListView: View {
         VStack(spacing: 8) {
             HStack(spacing: 10) {
                 HStack(spacing: 6) {
-                    Image(systemName: "magnifyingglass")
+                    CCIconView("i-search", size: 16, color: CC.text3)
                         .font(.system(size: 13, weight: .medium))
                         .foregroundColor(CC.text3)
                     TextField("搜索", text: $keyword, onEditingChanged: { editing in
@@ -53,7 +53,7 @@ struct SessionListView: View {
                     }
                     if !keyword.isEmpty {
                         Button { keyword = ""; searchHits = [] } label: {
-                            Image(systemName: "xmark.circle.fill")
+                            CCIconView("i-x", size: 15, color: CC.text3)
                                 .font(.system(size: 13))
                                 .foregroundColor(CC.text3)
                         }
@@ -65,12 +65,12 @@ struct SessionListView: View {
                 .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
 
                 Menu {
-                    Button { nav.push(.scan) } label: { Label("扫一扫", systemImage: "qrcode.viewfinder") }
-                    Button { showNewGroup = true } label: { Label("发起群聊", systemImage: "message.circle") }
-                    Button { nav.push(.addFriend) } label: { Label("添加好友", systemImage: "person.badge.plus") }
-                    Button { nav.push(.msgSearch) } label: { Label("搜索聊天记录", systemImage: "magnifyingglass.circle") }
+                    Button { nav.push(.scan) } label: { Text("扫一扫") }
+                    Button { showNewGroup = true } label: { Text("发起群聊") }
+                    Button { nav.push(.addFriend) } label: { Text("添加好友") }
+                    Button { nav.push(.msgSearch) } label: { Text("搜索聊天记录") }
                 } label: {
-                    Image(systemName: "plus.circle")
+                    CCIconView("i-circle-plus", size: 19, color: CC.text2)
                         .font(.system(size: 19, weight: .regular))
                         .foregroundColor(CC.text)
                         .frame(width: 32, height: 32)
@@ -103,12 +103,12 @@ struct SessionListView: View {
                     .contextMenu {
                         Button {
                             Task { try? await CCAPI.shared.deleteConversation(row.convId) }
-                        } label: { Label("删除会话", systemImage: "trash") }
+                        } label: { Text("删除会话") }
                     }
                 }
                 if rows.isEmpty {
                     VStack(spacing: 8) {
-                        Image(systemName: "bubble.left.and.bubble.right")
+                        CCIconView("i-messages-square", size: 34, color: CC.text3.opacity(0.5))
                             .font(.system(size: 30, weight: .light)).foregroundColor(CC.text3)
                         Text(keyword.isEmpty ? "还没有会话" : "没找到相关会话")
                             .font(.system(size: 14)).foregroundColor(CC.text3)

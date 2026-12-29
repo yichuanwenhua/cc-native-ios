@@ -15,7 +15,7 @@ struct SquarePage: View {
         VStack(spacing: 0) {
             CCPageHeader(title: "同频聊天", subtitle: online > 0 ? "\(online) 人在线" : nil, onBack: onBack) {
                 Button { Task { await load() } } label: {
-                    Image(systemName: "arrow.clockwise").font(.system(size: 16)).foregroundColor(CC.text)
+                    CCIconView("arrow.clockwise", size: 16, color: CC.text)
                 }
             }
 

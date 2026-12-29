@@ -34,7 +34,7 @@ struct SettingsPage: View {
                     CCGroup(title: "通用") {
                         VStack(spacing: 0) {
                             HStack {
-                                Image(systemName: "circle.lefthalf.filled")
+                                CCIconView("i-moon", size: 19, color: CC.text2)
                                     .font(.system(size: 16)).foregroundColor(CC.text2).frame(width: 26)
                                 Text("深色模式").font(.system(size: 16)).foregroundColor(CC.text)
                                 Spacer()
@@ -115,7 +115,7 @@ struct AboutPage: View {
                     CCGroup(title: "功能介绍") {
                         ForEach(features.indices, id: \.self) { i in
                             HStack(alignment: .top, spacing: 10) {
-                                Image(systemName: features[i].1)
+                                CCIconView(features[i].1, size: 20)
                                     .font(.system(size: 15)).foregroundColor(CC.green).frame(width: 24)
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text(features[i].0).font(.system(size: 15)).foregroundColor(CC.text)
@@ -263,7 +263,7 @@ struct EditProfilePage: View {
                             PhotosPicker(selection: $coverItem, matching: .images) {
                                 RoundedRectangle(cornerRadius: 8, style: .continuous)
                                     .fill(CC.hover).frame(width: 66, height: 40)
-                                    .overlay(Image(systemName: "photo").foregroundColor(CC.text3))
+                                    .overlay(CCIconView("photo", size: 20, color: CC.text3))
                             }
                         }
                         .padding(.horizontal, 14).frame(height: 62)

@@ -16,12 +16,23 @@ struct ProfilePage: View {
     @State private var user: CCUser? = nil
     @State private var isFriend = false
     @State private var loading = true
+    @State private var showRemark = false
+    @State private var showReport = false
 
     private var isMe: Bool { userId == engine.myId }
 
     var body: some View {
         VStack(spacing: 0) {
-            CCPageHeader(title: "个人主页", onBack: onBack)
+            CCPageHeader(title: "个人主页", onBack: onBack) {
+                if !isMe, let u = user {
+                    Button { showRemark = true } label: {
+                        CCIconView("i-user-edit", size: 19, color: CC.text2)
+                            .frame(width: 34, height: 34)
+                    }
+                    .buttonStyle(.plain)
+                    .id(u.id)
+                }
+            }
             ScrollView {
                 VStack(spacing: 14) {
                     coverCard
@@ -30,13 +41,25 @@ struct ProfilePage: View {
                         actionCard
                     } else {
                         CCGroup {
-                            CCRow(icon: "pencil", title: "编辑资料") { nav.push(.editProfile) }
+                            CCRow(icon: "i-pencil", title: "编辑资料") { nav.push(.editProfile) }
                             CCDivider()
-                            CCRow(icon: "qrcode", title: "我的二维码") { nav.push(.scan) }
+                            CCRow(icon: "i-qr-code", title: "我的二维码") { nav.push(.scan) }
                         }
                     }
                 }
                 .padding(.vertical, 12)
+            }
+            .sheet(isPresented: $showRemark) {
+                if let u = user {
+                    RemarkSheet(user: u) { Task { await load() } }
+                        .presentationDetents([.height(280)])
+                }
+            }
+            .sheet(isPresented: $showReport) {
+                if let u = user {
+                    ReportSheet(user: u)
+                        .presentationDetents([.large])
+                }
             }
         }
         .background(CC.bg)
@@ -109,6 +132,25 @@ struct ProfilePage: View {
                     .background(CC.green)
                     .clipShape(RoundedRectangle(cornerRadius: CC.rMd, style: .continuous))
             }
+            HStack(spacing: 8) {
+                Button { showRemark = true } label: {
+                    Text("设置备注")
+                        .font(.system(size: 13.5, weight: .medium)).foregroundColor(CC.text2)
+                        .frame(maxWidth: .infinity).frame(height: 38)
+                        .background(CC.inputBg)
+                        .overlay(RoundedRectangle(cornerRadius: CC.rMd).stroke(CC.line, lineWidth: 1))
+                        .clipShape(RoundedRectangle(cornerRadius: CC.rMd, style: .continuous))
+                }
+                .buttonStyle(.plain)
+                Button { showReport = true } label: {
+                    Text("举报")
+                        .font(.system(size: 13.5, weight: .medium)).foregroundColor(CC.danger)
+                        .frame(maxWidth: .infinity).frame(height: 38)
+                        .background(CC.danger.opacity(0.08))
+                        .clipShape(RoundedRectangle(cornerRadius: CC.rMd, style: .continuous))
+                }
+                .buttonStyle(.plain)
+            }
             if !isFriend {
                 Button {
                     Task {
@@ -173,7 +215,7 @@ struct VipCenterPage: View {
     private var headerCard: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 10) {
-                Image(systemName: "crown.fill").font(.system(size: 22)).foregroundColor(.white)
+                CCIconView("crown.fill", size: 22, color: .white)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(state?.vip?.active == true ? "CC 会员已开通" : "开通 CC 会员")
                         .font(.system(size: 17, weight: .semibold)).foregroundColor(.white)
@@ -247,7 +289,7 @@ struct VipCenterPage: View {
             }
             ForEach(Array(items.enumerated()), id: \.offset) { _, item in
                 HStack(spacing: 10) {
-                    Image(systemName: "checkmark.seal.fill")
+                    CCIconView("i-check-check", size: 16, color: CC.green)
                         .font(.system(size: 13)).foregroundColor(CC.gold2)
                     Text(LegalPage.flatten(item))
                         .font(.system(size: 13)).foregroundColor(CC.text)
@@ -326,7 +368,7 @@ struct WalletPage: View {
                         }
                         ForEach(txns) { t in
                             HStack(spacing: 12) {
-                                Image(systemName: t.isIncome ? "arrow.down.circle.fill" : "arrow.up.circle.fill")
+                                CCIconView(t.isIncome ? "i-download" : "i-send-horizontal", size: 18, color: t.isIncome ? CC.green : CC.text3)
                                     .font(.system(size: 20))
                                     .foregroundColor(t.isIncome ? CC.green : CC.danger)
                                 VStack(alignment: .leading, spacing: 2) {
@@ -378,7 +420,7 @@ struct NearbyPage: View {
         VStack(spacing: 0) {
             CCPageHeader(title: "附近的人", subtitle: city.isEmpty ? nil : city, onBack: onBack) {
                 Button { Task { await load() } } label: {
-                    Image(systemName: "location.circle").font(.system(size: 17)).foregroundColor(CC.text)
+                    CCIconView("i-map-pin", size: 19, color: CC.text)
                 }
             }
             ScrollView {
@@ -516,7 +558,7 @@ struct TopicsPage: View {
         VStack(spacing: 0) {
             CCPageHeader(title: "话题广场", subtitle: "一起聊点有意思的", onBack: onBack) {
                 Button { Task { await load() } } label: {
-                    Image(systemName: "arrow.clockwise").font(.system(size: 16)).foregroundColor(CC.text)
+                    CCIconView("arrow.clockwise", size: 16, color: CC.text)
                 }
             }
             ScrollView {
@@ -534,7 +576,7 @@ struct TopicsPage: View {
                             HStack(spacing: 18) {
                                 Button { like(t) } label: {
                                     HStack(spacing: 4) {
-                                        Image(systemName: (t.liked == true) ? "heart.fill" : "heart")
+                                        CCIconView("i-heart", size: 14, color: (t.liked == true) ? CC.danger : CC.text3)
                                             .font(.system(size: 13))
                                             .foregroundColor((t.liked == true) ? CC.danger : CC.text3)
                                         Text("\(t.likes ?? 0)").font(.system(size: 12)).foregroundColor(CC.text3)
@@ -542,7 +584,7 @@ struct TopicsPage: View {
                                 }
                                 if let r = t.replies {
                                     HStack(spacing: 4) {
-                                        Image(systemName: "bubble.right").font(.system(size: 12)).foregroundColor(CC.text3)
+                                        CCIconView("bubble.right", size: 12, color: CC.text3)
                                         Text("\(r)").font(.system(size: 12)).foregroundColor(CC.text3)
                                     }
                                 }
@@ -704,55 +746,6 @@ struct WelfarePage: View {
     }
 }
 
-// MARK: - 小游戏
-
-@MainActor
-struct GamesPage: View {
-    @EnvironmentObject private var engine: SyncEngine
-    var onBack: () -> Void
-
-    private let games: [(String, String, String, String)] = [
-        ("五子棋", "五子连珠，先连成五子者胜", "circle.grid.3x3.fill", "gomoku"),
-        ("四子棋", "落子成四，斜线也算", "square.grid.3x3.fill", "connect4"),
-        ("黑白棋", "夹住对手棋子翻面，多者胜", "circle.lefthalf.filled", "othello"),
-    ]
-
-    var body: some View {
-        VStack(spacing: 0) {
-            CCPageHeader(title: "小游戏", subtitle: "五子棋、四子棋、黑白棋", onBack: onBack)
-            ScrollView {
-                VStack(spacing: 12) {
-                    ForEach(games.indices, id: \.self) { i in
-                        let g = games[i]
-                        HStack(spacing: 14) {
-                            Image(systemName: g.2)
-                                .font(.system(size: 22)).foregroundColor(.white)
-                                .frame(width: 46, height: 46)
-                                .background(LinearGradient(colors: [CC.green, CC.greenDark],
-                                                           startPoint: .topLeading, endPoint: .bottomTrailing))
-                                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-                            VStack(alignment: .leading, spacing: 3) {
-                                Text(g.0).font(.system(size: 16, weight: .medium)).foregroundColor(CC.text)
-                                Text(g.1).font(.system(size: 11)).foregroundColor(CC.text3)
-                            }
-                            Spacer()
-                            Button("去对战") {
-                                engine.toast = "打开和好友的单聊，在「+」里发起对战"
-                            }
-                            .font(.system(size: 13, weight: .medium)).foregroundColor(CC.green)
-                        }
-                        .padding(14).ccCard().padding(.horizontal, 12)
-                    }
-                    Text("对战需要在和好友的单聊里发起邀请")
-                        .font(.system(size: 11)).foregroundColor(CC.text3).padding(.top, 6)
-                }
-                .padding(.vertical, 12)
-            }
-        }
-        .background(CC.bg)
-    }
-}
-
 // MARK: - 扫一扫 / 我的二维码
 
 @MainActor
@@ -786,10 +779,10 @@ struct ScanPage: View {
                         CCDivider()
                         PhotosPicker(selection: $pickItem, matching: .images) {
                             HStack {
-                                Image(systemName: "photo.on.rectangle").foregroundColor(CC.text2).frame(width: 26)
+                                CCIconView("i-image", size: 18, color: CC.text2).frame(width: 26)
                                 Text("从相册选二维码").font(.system(size: 16)).foregroundColor(CC.text)
                                 Spacer()
-                                Image(systemName: "chevron.right").font(.system(size: 13))
+                                CCIconView("chevron.right", size: 13)
                                     .foregroundColor(CC.text3)
                             }
                             .padding(.horizontal, 14).frame(height: 52)
@@ -890,7 +883,7 @@ struct MomentsPage: View {
         VStack(spacing: 0) {
             CCPageHeader(title: "朋友圈", onBack: onBack) {
                 Button { composing = true } label: {
-                    Image(systemName: "square.and.pencil").font(.system(size: 17)).foregroundColor(CC.text)
+                    CCIconView("i-pencil", size: 19, color: CC.text)
                 }
             }
             ScrollView {
@@ -921,7 +914,7 @@ struct MomentsPage: View {
                     .overlay(RoundedRectangle(cornerRadius: 8).stroke(CC.line))
                 PhotosPicker(selection: $picks, maxSelectionCount: 9, matching: .images) {
                     HStack {
-                        Image(systemName: "photo.badge.plus")
+                        CCIconView("i-image-plus", size: 20, color: CC.text3)
                         Text(picks.isEmpty ? "添加图片" : "已选 \(picks.count) 张")
                     }
                     .font(.system(size: 14)).foregroundColor(CC.green)
@@ -1020,7 +1013,7 @@ private struct MomentCard: View {
                     Spacer()
                     Button(action: onLike) {
                         HStack(spacing: 4) {
-                            Image(systemName: "heart")
+                            CCIconView("i-heart", size: 14, color: CC.text3)
                                 .font(.system(size: 12)).foregroundColor(CC.text3)
                             Text("\(moment.likes?.count ?? 0)").font(.system(size: 11)).foregroundColor(CC.text3)
                         }

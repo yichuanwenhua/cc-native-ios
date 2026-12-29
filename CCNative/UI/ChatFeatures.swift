@@ -356,7 +356,7 @@ struct TransferDetailSheet: View {
     var body: some View {
         VStack(spacing: 14) {
             VStack(spacing: 8) {
-                Image(systemName: "arrow.left.arrow.right.circle.fill")
+                CCIconView("i-transfer", size: 20, color: .white)
                     .font(.system(size: 30)).foregroundColor(.white)
                 Text(String(format: "¥%.2f", (info?.amount ?? 0) / 100))
                     .font(.system(size: 28, weight: .bold)).foregroundColor(.white)
@@ -479,7 +479,7 @@ struct GroupSettingsPage: View {
                                         Button("设为管理员") { admin(m.id, add: m.role != "admin") }
                                         Button("移出群聊", role: .destructive) { kick(m.id) }
                                     } label: {
-                                        Image(systemName: "ellipsis").foregroundColor(CC.text3)
+                                        CCIconView("i-more-horizontal", size: 19, color: CC.text3)
                                     }
                                 }
                             }
@@ -587,7 +587,7 @@ private struct InvitePicker: View {
                             Text(f.displayName).font(.system(size: 15)).foregroundColor(CC.text)
                             Spacer()
                             if picked.contains(f.id) {
-                                Image(systemName: "checkmark.circle.fill").foregroundColor(CC.green)
+                                CCIconView("i-check", size: 18, color: CC.green)
                             }
                         }
                     }
@@ -643,7 +643,7 @@ struct NewGroupSheet: View {
                                 Text(f.displayName).font(.system(size: 15)).foregroundColor(CC.text)
                                 Spacer()
                                 if picked.contains(f.id) {
-                                    Image(systemName: "checkmark.circle.fill").foregroundColor(CC.green)
+                                    CCIconView("i-check", size: 18, color: CC.green)
                                 }
                             }
                         }
@@ -722,7 +722,7 @@ struct SearchMessagesPage: View {
         VStack(spacing: 0) {
             CCPageHeader(title: "搜索聊天记录", onBack: onBack)
             HStack(spacing: 8) {
-                Image(systemName: "magnifyingglass").foregroundColor(CC.text3)
+                CCIconView("i-search", size: 16, color: CC.text3)
                 TextField("输入关键词", text: $q)
                     .textFieldStyle(.plain).font(.system(size: 15))
                     .onSubmit { search() }
@@ -792,7 +792,7 @@ struct ImageViewer: View {
                 HStack {
                     Spacer()
                     Button { dismiss() } label: {
-                        Image(systemName: "xmark")
+                        CCIconView("i-x", size: 16, color: CC.text3)
                             .font(.system(size: 17, weight: .semibold))
                             .foregroundColor(.white).padding(12)
                     }

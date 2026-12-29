@@ -66,6 +66,9 @@ struct CCMessage: Codable, Identifiable, Hashable {
     /// 转账消息的 transferId 放在 extra 里
     var transferId: String? { extra?.objectValue?["transferId"]?.stringValue }
 
+    /// 小游戏邀请卡片：gameId 在 extra 里
+    var gameId: String? { extra?.objectValue?["gameId"]?.stringValue }
+
     /// 会话列表里的一句话预览
     var preview: String {
         if recalled == true { return "消息已撤回" }

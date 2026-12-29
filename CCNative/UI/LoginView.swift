@@ -99,7 +99,7 @@ struct LoginView: View {
 
     private func field(icon: String, placeholder: String, text: Binding<String>, secure: Bool, field: Field) -> some View {
         HStack(spacing: 10) {
-            Image(systemName: icon)
+            CCIconView(icon, size: 20)
                 .font(.system(size: 14, weight: .medium))
                 .foregroundColor(.white.opacity(0.55))
                 .frame(width: 20)

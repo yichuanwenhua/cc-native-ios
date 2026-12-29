@@ -205,14 +205,12 @@ struct CCPageHeader<Trailing: View>: View {
         HStack(spacing: 8) {
             if let onBack {
                 Button(action: onBack) {
-                    Image(systemName: "chevron.left")
-                        .font(.system(size: 17, weight: .semibold))
-                        .foregroundColor(CC.text)
-                        .frame(width: 32, height: 32)
+                    CCIconView("chevron.left", size: 19, color: CC.text)
+                        .frame(width: 34, height: 34)
                 }
             }
             VStack(alignment: .leading, spacing: 1) {
-                Text(title).font(.system(size: 17, weight: .semibold)).foregroundColor(CC.text)
+                Text(title).font(.system(size: 16.5, weight: .semibold)).foregroundColor(CC.text)
                 if let subtitle {
                     Text(subtitle).font(.system(size: 11)).foregroundColor(CC.text3)
                 }
@@ -272,7 +270,7 @@ struct CCRow: View {
         } label: {
             HStack(spacing: 12) {
                 if let icon {
-                    Image(systemName: icon)
+                    CCIconView(icon, size: 20)
                         .font(.system(size: 16, weight: .medium))
                         .foregroundColor(danger ? CC.danger : iconColor)
                         .frame(width: 26)
@@ -288,9 +286,7 @@ struct CCRow: View {
                     Text(detail).font(.system(size: 14)).foregroundColor(CC.text3).lineLimit(1)
                 }
                 if chevron {
-                    Image(systemName: "chevron.right")
-                        .font(.system(size: 13, weight: .semibold))
-                        .foregroundColor(CC.text3.opacity(0.8))
+                    CCIconView("chevron.right", size: 13, color: CC.text3.opacity(0.8))
                 }
             }
             .padding(.horizontal, 14)
@@ -321,7 +317,7 @@ struct CCEmptyView: View {
     var text: String
     var body: some View {
         VStack(spacing: 10) {
-            Image(systemName: icon).font(.system(size: 34, weight: .light)).foregroundColor(CC.text3)
+            CCIconView(icon, size: 34, color: CC.text3)
             Text(text).font(.system(size: 14)).foregroundColor(CC.text3)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)

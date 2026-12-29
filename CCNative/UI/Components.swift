@@ -18,7 +18,7 @@ struct CCOfficialTag: View {
 
     var body: some View {
         HStack(spacing: 2) {
-            Image(systemName: "checkmark.seal.fill").font(.system(size: 9, weight: .bold))
+            CCIconView("checkmark.seal.fill", size: 9)
             Text(isStaff ? "运营" : "官方").font(.system(size: 9, weight: .semibold))
         }
         .foregroundColor(color)
@@ -33,7 +33,7 @@ struct CCVIPTag: View {
     var label: String = "VIP"
     var body: some View {
         HStack(spacing: 2) {
-            Image(systemName: "crown.fill").font(.system(size: 8, weight: .bold))
+            CCIconView("crown.fill", size: 8)
             Text(label).font(.system(size: 9, weight: .heavy))
         }
         .foregroundColor(CC.gold2)

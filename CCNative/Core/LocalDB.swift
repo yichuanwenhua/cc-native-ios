@@ -321,7 +321,7 @@ final class LocalDB {
         sqlite3_bind_int(stmt, 10, Int32(m.dur ?? 0))
         sqlite3_bind_int(stmt, 11, ((m.recalled ?? false) ? 1 : 0))
         sqlite3_bind_int(stmt, 12, (pending ? 1 : 0))
-        bindText(stmt, 13, m.packetId ?? m.transferId ?? "")
+        bindText(stmt, 13, m.packetId ?? m.transferId ?? m.gameId ?? "")
         sqlite3_step(stmt)
     }
 

@@ -23,6 +23,9 @@ struct ChatView: View {
     @State private var showPacket = false
     @State private var showTransfer = false
     @State private var showAtPicker = false
+    @State private var showGamePicker = false
+    @State private var openGameId: String? = nil
+    @State private var openGame: IdentifiedGame? = nil
     @State private var openPacketId: String? = nil
     @State private var openTransferId: String? = nil
     @State private var viewerImage: UIImage? = nil
@@ -88,6 +91,32 @@ struct ChatView: View {
         .sheet(isPresented: $showGroupSettings) {
             GroupSettingsPage(convId: convId, groupId: groupId ?? "", onBack: { showGroupSettings = false })
         }
+        .sheet(isPresented: $showGamePicker) {
+            GamePickerSheet(convId: convId) { g in
+                openGame = IdentifiedGame(game: g)
+                reload()
+            }
+            .presentationDetents([.medium, .large])
+        }
+        .sheet(item: $openGame) { box in
+            ServerGameSheet(convId: convId, initial: box.game)
+                .presentationDetents([.large])
+        }
+        .onChange(of: openGameId) { id in
+            guard let id, !id.isEmpty else { return }
+            Task {
+                if let r = try? await CCAPI.shared.gameState(id) {
+                    var g = r.game
+                    if g.isWaiting, g.guest == engine.myId {
+                        if let j = try? await CCAPI.shared.gameJoin(id) { g = j.game }
+                    }
+                    openGame = IdentifiedGame(game: g)
+                } else {
+                    engine.toast = "对局不存在或已过期"
+                }
+                openGameId = nil
+            }
+        }
         .sheet(isPresented: $showAtPicker) {
             AtPicker(members: engine.friends.map { ($0.id, $0.displayName) }) { id, name in
                 draft += "@\(name) "
@@ -106,7 +135,7 @@ struct ChatView: View {
     private var header: some View {
         HStack(spacing: 10) {
             Button(action: onBack) {
-                Image(systemName: "chevron.left")
+                CCIconView("i-chevron-left", size: 19, color: CC.text)
                     .font(.system(size: 17, weight: .semibold))
                     .foregroundColor(CC.text).frame(width: 30, height: 32)
             }
@@ -116,7 +145,7 @@ struct ChatView: View {
             }
             Spacer()
             Button { showInfo = true } label: {
-                Image(systemName: "ellipsis")
+                CCIconView("i-more-horizontal", size: 19, color: CC.text2)
                     .font(.system(size: 18, weight: .semibold))
                     .foregroundColor(CC.text).frame(width: 32, height: 32)
             }
@@ -165,6 +194,7 @@ struct ChatView: View {
                                       onTapImage: { url in openImage(url, localPath: m.localPath) },
                                       onOpenPacket: { openPacketId = m.ref },
                                       onOpenTransfer: { openTransferId = m.ref },
+                                      onOpenGame: { openGameId = m.ref },
                                       onRecall: { Task { await engine.recall(messageId: m.id, convId: convId); reload() } },
                                       onDelete: { LocalDB.shared.deleteMessage(id: m.id); reload() })
                             .id(m.id)
@@ -187,48 +217,53 @@ struct ChatView: View {
     // MARK: 输入栏
 
     private var composer: some View {
-        VStack(spacing: 0) {
-            HStack(spacing: 14) {
-                iconButton("face.smiling") { showEmoji.toggle() }
-                iconButton("photo") { showAttach = true }
-                if isGroup { iconButton("at") { showAtPicker = true } }
-                iconButton("arrow.left.arrow.right") { showTransfer = true }
-                iconButton("yensign.circle") { showPacket = true }
-                iconButton("gamecontroller") { engine.toast = "在单聊里可以发起五子棋 / 四子棋 / 黑白棋对战" }
-                iconButton("mic") { toggleRecord() }
+        VStack(spacing: 6) {
+            HStack(spacing: 5) {
+                toolBtn("i-smile") { showEmoji.toggle() }
+                toolBtn("i-image") { showAttach = true }
+                if isGroup { toolBtn("i-at-sign") { showAtPicker = true } }
+                toolBtn("i-transfer", tint: Color(hex: 0xF0922B)) { showTransfer = true }
+                toolBtn("i-hongbao", tint: Color(hex: 0xE35A45)) { showPacket = true }
+                toolBtn("i-gamepad", tint: Color(hex: 0x10A860)) { showGamePicker = true }
                 Spacer()
             }
-            .padding(.horizontal, 12)
-            .padding(.top, 6)
 
-            HStack(alignment: .bottom, spacing: 8) {
+            HStack(alignment: .center, spacing: 8) {
+                Button { toggleRecord() } label: {
+                    CCIconView("i-mic", size: 19, color: recorder.recording ? CC.greenDark : CC.text2)
+                        .frame(width: 34, height: 34)
+                        .background(CC.inputBg)
+                        .overlay(Circle().stroke(recorder.recording ? CC.green : CC.line, lineWidth: 1))
+                        .clipShape(Circle())
+                }
+                .buttonStyle(.plain)
+
                 TextField("发消息…", text: $draft, axis: .vertical)
                     .lineLimit(1...4)
                     .font(.system(size: 15))
-                    .padding(.horizontal, 10).padding(.vertical, 7)
+                    .padding(.horizontal, 12).padding(.vertical, 8)
                     .background(CC.inputBg)
-                    .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
-                    .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous)
-                        .stroke(CC.line, lineWidth: 0.6))
-                Button {
-                    send()
-                } label: {
+                    .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous)
+                        .stroke(CC.line, lineWidth: 1))
+
+                Button { send() } label: {
                     Text("发送")
-                        .font(.system(size: 14, weight: .medium))
+                        .font(.system(size: 14, weight: .semibold))
                         .foregroundColor(draft.trimmingCharacters(in: .whitespaces).isEmpty ? CC.text3 : .white)
-                        .padding(.horizontal, 12).frame(height: 32)
+                        .padding(.horizontal, 15).frame(height: 34)
                         .background(draft.trimmingCharacters(in: .whitespaces).isEmpty ? CC.hover : CC.green)
-                        .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
+                        .clipShape(RoundedRectangle(cornerRadius: 17, style: .continuous))
                 }
+                .buttonStyle(.plain)
                 .disabled(draft.trimmingCharacters(in: .whitespaces).isEmpty || sending)
             }
-            .padding(.horizontal, 10)
-            .padding(.vertical, 8)
 
-            if showEmoji {
-                emojiPanel
-            }
+            if showEmoji { emojiPanel }
         }
+        .padding(.horizontal, 10)
+        .padding(.top, 6)
+        .padding(.bottom, 8)
         .background(.ultraThinMaterial)
         .overlay(Rectangle().fill(CC.line).frame(height: 0.5), alignment: .top)
         .photosPicker(isPresented: $showAttach, selection: $pickerItem, matching: .images)
@@ -244,18 +279,17 @@ struct ChatView: View {
         }
     }
 
-    private func iconButton(_ name: String, action: @escaping () -> Void) -> some View {
+    private func toolBtn(_ name: String, tint: Color? = nil, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            Image(systemName: name)
-                .font(.system(size: 19))
-                .foregroundColor(CC.text2)
-                .frame(width: 26, height: 26)
+            CCIconView(name, size: 22, color: tint ?? CC.text2)
+                .frame(width: 36, height: 36)
         }
+        .buttonStyle(.plain)
     }
 
     private var recordingBar: some View {
         HStack(spacing: 12) {
-            Image(systemName: "waveform.circle.fill")
+            CCIconView("waveform.circle.fill", size: 20)
                 .font(.system(size: 22)).foregroundColor(CC.green)
             Text("正在录音 \(recorder.seconds)\"，再次点麦克风结束")
                 .font(.system(size: 13)).foregroundColor(CC.text)
@@ -275,7 +309,7 @@ struct ChatView: View {
     }
 
     private var emojiPanel: some View {
-        let list = ["😀","😁","😂","🤣","😊","😍","🤔","😅","😭","😡","👍","👏","🙏","🎉","❤️","🌹","🔥","💯","☕️","🍺","😴","😎","🤝","👌"]
+        let list = ["😀","😁","😂","🤣","😊","😍","😘","😎","🤔","😅","😭","😡","🥳","😴","🤗","😇","🙃","😉","🤩","😋","😏","🙄","😬","🤯","🥰","😳","😱","🤫","🤢","🤠","👻","💩","🤖","🎉","🎊","❤️","💔","💯","👍","👎","👏","🙏","💪","🤝","👌","✌️","🌹","🎁","🧧","🍺","☕","🍜","⚡","🔥","✨","🌟","☀️","🌙","🌈","💤","✅","❌","❓","❗"]
         return LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: 8), spacing: 10) {
             ForEach(list, id: \.self) { e in
                 Button { draft += e } label: {
@@ -397,6 +431,7 @@ private struct MessageBubble: View {
     var onTapImage: (String) -> Void
     var onOpenPacket: () -> Void
     var onOpenTransfer: () -> Void
+    var onOpenGame: () -> Void
     var onRecall: () -> Void
     var onDelete: () -> Void
 
@@ -442,7 +477,7 @@ private struct MessageBubble: View {
             case "voice":
                 Button(action: onTapVoice) {
                     HStack(spacing: 6) {
-                        Image(systemName: playing ? "waveform" : "play.circle.fill")
+                        CCIconView("i-mic", size: 15, color: mine ? CC.bubbleMeText : CC.text)
                             .font(.system(size: 14))
                         Text("\(row.dur > 0 ? row.dur : 1)\"")
                             .font(.system(size: 13))
@@ -454,16 +489,19 @@ private struct MessageBubble: View {
                 }
             case "redpacket", "packet":
                 Button(action: onOpenPacket) {
-                    card("红包", icon: "yensign.circle.fill",
+                    card("红包", icon: "i-hongbao",
                          color: CC.danger, note: row.text.isEmpty ? "恭喜发财，大吉大利" : row.text)
                 }
             case "transfer":
                 Button(action: onOpenTransfer) {
-                    card("转账", icon: "arrow.left.arrow.right.circle.fill",
+                    card("转账", icon: "i-transfer",
                          color: CC.green, note: row.text)
                 }
             case "game":
-                card("小游戏", icon: "gamecontroller.fill", color: Color.purple, note: row.text)
+                Button(action: onOpenGame) {
+                    card("小游戏", icon: "i-gamepad", color: Color(hex: 0x10A860), note: row.text)
+                }
+                .buttonStyle(.plain)
             case "system":
                 Text(row.text).font(.system(size: 11)).foregroundColor(CC.text3)
                     .frame(maxWidth: 260)
@@ -500,7 +538,7 @@ private struct MessageBubble: View {
 
     private func card(_ label: String, icon: String, color: Color, note: String) -> some View {
         HStack(spacing: 10) {
-            Image(systemName: icon).font(.system(size: 22)).foregroundColor(.white)
+            CCIconView(icon, size: 22, color: .white)
             VStack(alignment: .leading, spacing: 2) {
                 Text(label).font(.system(size: 14, weight: .semibold)).foregroundColor(.white)
                 if !note.isEmpty {

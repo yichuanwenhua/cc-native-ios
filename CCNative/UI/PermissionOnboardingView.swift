@@ -75,7 +75,7 @@ struct PermissionOnboardingView: View {
         VStack(spacing: 10) {
             ZStack {
                 Circle().fill(CCTheme.brand.opacity(0.12)).frame(width: 66, height: 66)
-                Image(systemName: "bell.and.waves.left.and.right.fill")
+                CCIconView("bell.and.waves.left.and.right.fill", size: 20)
                     .font(.system(size: 26, weight: .medium))
                     .foregroundColor(CCTheme.brand)
             }
@@ -91,7 +91,7 @@ struct PermissionOnboardingView: View {
 
     private func item(icon: String, title: String, desc: String, highlight: Bool) -> some View {
         HStack(alignment: .top, spacing: 12) {
-            Image(systemName: icon)
+            CCIconView(icon, size: 22, color: CC.green)
                 .font(.system(size: 16, weight: .medium))
                 .foregroundColor(highlight ? CCTheme.brand : .secondary)
                 .frame(width: 26, height: 26)

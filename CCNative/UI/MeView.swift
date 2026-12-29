@@ -17,7 +17,7 @@ struct MeView: View {
                 Text("我的").font(.system(size: 17, weight: .semibold)).foregroundColor(CC.text)
                 Spacer()
                 Button { nav.push(.settings) } label: {
-                    Image(systemName: "gearshape").font(.system(size: 18)).foregroundColor(CC.text)
+                    CCIconView("i-settings", size: 19, color: CC.text)
                         .frame(width: 32, height: 32)
                 }
             }
@@ -31,25 +31,25 @@ struct MeView: View {
                     profileCard
                     vipCard
                     CCGroup {
-                        CCRow(icon: "creditcard.fill", iconColor: CC.green, title: "钱包",
+                        CCRow(icon: "i-wallet", iconColor: CC.green, title: "钱包",
                               subtitle: "零钱由平台统一充值", detail: showBalance ? money : "****") {
                             nav.push(.wallet)
                         }
                         CCDivider()
-                        CCRow(icon: "rectangle.stack.fill", iconColor: CC.gold2, title: "卡包",
+                        CCRow(icon: "i-ticket", iconColor: CC.gold2, title: "卡包",
                               subtitle: cardCount > 0 ? "会员卡 \(cardCount) 张" : "暂无") {
-                            nav.push(.vip)
+                            nav.push(.cards)
                         }
                     }
                     CCGroup {
-                        CCRow(icon: "crown.fill", iconColor: CC.gold2,
+                        CCRow(icon: "i-crown", iconColor: CC.gold2,
                               title: "会员服务",
                               subtitle: (me?.isVIP ?? false) ? "已开通" : "未开通",
                               detail: (me?.isVIP ?? false) ? "查看权益" : "去开通") {
                             nav.push(.vip)
                         }
                         CCDivider()
-                        CCRow(icon: "gearshape.fill", iconColor: CC.text2, title: "设置",
+                        CCRow(icon: "i-settings", iconColor: CC.text2, title: "设置",
                               subtitle: "账号安全 · 隐私") {
                             nav.push(.settings)
                         }
@@ -88,14 +88,14 @@ struct MeView: View {
                         HStack(spacing: 4) {
                             Text("CC号 \(me?.account ?? "")")
                                 .font(.system(size: 12)).foregroundColor(CC.text3)
-                            Image(systemName: "doc.on.doc").font(.system(size: 10)).foregroundColor(CC.text3)
+                            CCIconView("doc.on.doc", size: 10, color: CC.text3)
                         }
                     }
                     Text(me?.signature?.isEmpty == false ? (me?.signature ?? "") : "编辑签名")
                         .font(.system(size: 12)).foregroundColor(CC.text3).lineLimit(1)
                 }
                 Spacer(minLength: 4)
-                Image(systemName: "qrcode")
+                CCIconView("i-qr-code", size: 19, color: CC.text2)
                     .font(.system(size: 18)).foregroundColor(CC.text3)
                     .padding(6)
             }
@@ -112,7 +112,7 @@ struct MeView: View {
                 ZStack {
                     RoundedRectangle(cornerRadius: 8, style: .continuous)
                         .fill(CC.vipGold).frame(width: 34, height: 34)
-                    Image(systemName: "crown.fill").font(.system(size: 15)).foregroundColor(.white)
+                    CCIconView("i-crown", size: 15, color: .white)
                 }
                 VStack(alignment: .leading, spacing: 2) {
                     Text(me?.isVIP == true ? "CC 会员" : "开通 CC 会员")

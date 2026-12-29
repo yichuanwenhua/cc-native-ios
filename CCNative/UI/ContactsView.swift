@@ -63,7 +63,7 @@ struct ContactsView: View {
                                         }
                                     }
                                     Spacer()
-                                    Image(systemName: "chevron.right")
+                                    CCIconView("chevron.right", size: 13, color: CC.text3.opacity(0.8))
                                         .font(.system(size: 12, weight: .semibold))
                                         .foregroundColor(CC.text3.opacity(0.8))
                                 }
@@ -120,7 +120,7 @@ struct ContactsView: View {
             Text("通讯录").font(.system(size: 17, weight: .semibold)).foregroundColor(CC.text)
             Spacer()
             Button { nav.push(.addFriend) } label: {
-                Image(systemName: "person.badge.plus")
+                CCIconView("i-user-round-plus", size: 19, color: CC.text2)
                     .font(.system(size: 18)).foregroundColor(CC.text)
                     .frame(width: 32, height: 32)
             }

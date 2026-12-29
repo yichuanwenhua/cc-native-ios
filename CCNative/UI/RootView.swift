@@ -23,6 +23,7 @@ enum CCDest: Hashable {
     case settings
     case vip
     case wallet
+    case cards
     case nearby
     case topics
     case welfare
@@ -172,6 +173,8 @@ struct MainShell: View {
             VipCenterPage(onBack: { nav.back() })
         case .wallet:
             WalletPage(onBack: { nav.back() })
+        case .cards:
+            CardsPage(onBack: { nav.back() })
         case .nearby:
             NearbyPage(onBack: { nav.back() })
         case .topics:
@@ -179,7 +182,7 @@ struct MainShell: View {
         case .welfare:
             WelfarePage(onBack: { nav.back() })
         case .games:
-            GamesPage(onBack: { nav.back() })
+            GamesCenterPage(onBack: { nav.back() })
         case .scan:
             ScanPage(onBack: { nav.back() })
         case .square:
@@ -218,8 +221,8 @@ private struct RailColumn: View {
             Button {
                 nav.tab = .me
             } label: {
-                CCAvatar(url: engine.me?.avatarImage, name: engine.me?.displayName ?? "我", size: 38, radius: 8)
-                    .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous)
+                CCAvatar(url: engine.me?.avatarImage, name: engine.me?.displayName ?? "我", size: 40, radius: 10)
+                    .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous)
                         .stroke(Color.white.opacity(0.18), lineWidth: 0.5))
             }
             .padding(.top, 18)
@@ -231,18 +234,19 @@ private struct RailColumn: View {
                     nav.dest = nil
                 } label: {
                     ZStack {
-                        RoundedRectangle(cornerRadius: 10, style: .continuous)
-                            .fill(nav.tab == t ? CC.green : Color.clear)
-                            .frame(width: 42, height: 42)
-                        Image(systemName: nav.tab == t ? t.iconFill : t.icon)
-                            .font(.system(size: 19))
-                            .foregroundColor(nav.tab == t ? .white : CC.railFg)
+                        RoundedRectangle(cornerRadius: 12, style: .continuous)
+                            .fill(nav.tab == t ? CC.green.opacity(0.16) : Color.clear)
+                            .frame(width: 46, height: 46)
+                        CCIconView(nav.tab == t ? t.iconFill : t.icon, size: 23,
+                                   color: nav.tab == t ? CC.green : CC.railFg)
                         if t == .chat && engine.unreadTotal > 0 {
                             CCBadge(count: engine.unreadTotal)
-                                .offset(x: 15, y: -15)
+                                .offset(x: 14, y: -14)
                         }
                     }
+                    .frame(width: 46, height: 46)
                 }
+                .buttonStyle(.plain)
             }
 
             Spacer()
@@ -256,8 +260,7 @@ private struct RailColumn: View {
                 }
                 CCThemeStore.mode = next
             } label: {
-                Image(systemName: "circle.lefthalf.filled")
-                    .font(.system(size: 17))
+                CCIconView("i-moon", size: 19)
                     .foregroundColor(CC.railFg)
                     .frame(width: 42, height: 42)
             }
@@ -283,8 +286,7 @@ private struct BottomBar: View {
                 } label: {
                     VStack(spacing: 3) {
                         ZStack {
-                            Image(systemName: nav.tab == t ? t.iconFill : t.icon)
-                                .font(.system(size: 21))
+                            CCIconView(nav.tab == t ? t.iconFill : t.icon, size: 22)
                                 .foregroundColor(nav.tab == t ? CC.green : CC.text3)
                             if t == .chat && engine.unreadTotal > 0 {
                                 CCBadge(count: engine.unreadTotal).offset(x: 13, y: -9)
@@ -295,7 +297,7 @@ private struct BottomBar: View {
                             .foregroundColor(nav.tab == t ? CC.green : CC.text3)
                     }
                     .frame(maxWidth: .infinity)
-                    .frame(height: 52)
+                    .frame(height: 56)
                 }
             }
         }
