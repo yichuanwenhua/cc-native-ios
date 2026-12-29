@@ -34,6 +34,23 @@ struct CCUser: Codable, Identifiable {
         return false
     }
 
+    /// 会员等级名（网页版 vip.level）
+    var vipLevelName: String? { vip?.objectValue?["level"]?.stringValue }
+    /// 会员到期日（网页版 vip.expiresAt，秒）
+    var vipExpiresAt: Int? {
+        if let n = vip?.objectValue?["expiresAt"]?.intValue, n > 0 { return n }
+        if let d = vip?.objectValue?["expiresAt"]?.doubleValue, d > 0 { return Int(d / 1000 > 1_000_000_000 ? d / 1000 : d) }
+        return nil
+    }
+    /// 到期显示：与网页版 fmtDay 一致，形如「2026-12-31」
+    var vipExpireText: String? {
+        guard let t = vipExpiresAt else { return nil }
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "zh_CN")
+        f.dateFormat = "yyyy-MM-dd"
+        return f.string(from: Date(timeIntervalSince1970: TimeInterval(t)))
+    }
+
     var isOfficialAccount: Bool {
         (official ?? false) || (officialType?.isEmpty == false)
     }

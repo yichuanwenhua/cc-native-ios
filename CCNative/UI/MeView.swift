@@ -132,22 +132,35 @@ struct MeView: View {
     }
 
     private var vipCard: some View {
+        // 对应网页版 .me-vip：木牌图标 + 等级/到期 + 去开通/查看权益 + 三条权益标签
         Button { nav.push(.vip) } label: {
-            HStack(spacing: 12) {
-                ZStack {
-                    RoundedRectangle(cornerRadius: 8, style: .continuous)
-                        .fill(CC.vipGold).frame(width: 34, height: 34)
-                    CCIconView("i-crown", size: 15, color: .white)
+            VStack(alignment: .leading, spacing: 10) {
+                HStack(spacing: 10) {
+                    ZStack {
+                        RoundedRectangle(cornerRadius: 8, style: .continuous)
+                            .fill(CC.vipGold).frame(width: 34, height: 34)
+                        CCIconView("i-crown", size: 16, color: .white)
+                    }
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(me?.isVIP == true ? (me?.vipLevelName?.isEmpty == false ? (me?.vipLevelName ?? "CC 会员") : "CC 会员") : "未开通会员")
+                            .font(.system(size: 15, weight: .semibold)).foregroundColor(CC.text)
+                        Text(me?.isVIP == true ? ((me?.vipExpireText ?? "").isEmpty ? "已开通" : "\(me?.vipExpireText ?? "") 到期") : "开通后解锁专属标识")
+                            .font(.system(size: 11.5)).foregroundColor(CC.text3)
+                    }
+                    Spacer()
+                    HStack(spacing: 2) {
+                        Text(me?.isVIP == true ? "查看权益" : "去开通")
+                            .font(.system(size: 12.5, weight: .medium)).foregroundColor(CC.gold2)
+                        CCIconView("i-chevron-right", size: 11, color: CC.gold2)
+                    }
                 }
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(me?.isVIP == true ? "CC 会员" : "开通 CC 会员")
-                        .font(.system(size: 15, weight: .semibold)).foregroundColor(CC.text)
-                    Text(me?.isVIP == true ? "漫游 7 天 · 炫彩昵称 · 专属会员标" : "开通后解锁专属标识与 7 天漫游")
-                        .font(.system(size: 11)).foregroundColor(CC.text3)
+                HStack(spacing: 6) {
+                    ForEach(["专属会员标", "漫游 7 天", "炫彩昵称"], id: \.self) { t in
+                        Text(t).font(.system(size: 10.5, weight: .medium)).foregroundColor(CC.gold2)
+                            .padding(.horizontal, 7).frame(height: 20)
+                            .background(CC.gold1.opacity(0.20)).clipShape(Capsule())
+                    }
                 }
-                Spacer()
-                Text(me?.isVIP == true ? "查看权益" : "去开通")
-                    .font(.system(size: 13, weight: .medium)).foregroundColor(CC.gold2)
             }
             .padding(14)
             .background(
