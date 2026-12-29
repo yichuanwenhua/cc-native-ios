@@ -21,6 +21,8 @@ struct ChatView: View {
     @State private var showInfo = false
     @State private var showChatInfo = false
     @State private var showGroupSettings = false
+    @State private var groupInfo: CCGroupInfo? = nil
+    @State private var lastTypingAt: Date? = nil
     @State private var showPacket = false
     @State private var showTransfer = false
     @State private var showAtPicker = false
@@ -49,15 +51,50 @@ struct ChatView: View {
         return isGroup ? "群聊" : "聊天"
     }
 
+    /// 有人正在输入时优先显示「xxx 正在输入…」（网页版 renderChatSub(true)）
+    private var typingText: String? {
+        guard let t = engine.typing[convId], t.until > Date() else { return nil }
+        return isGroup ? "\(t.name) 正在输入…" : "正在输入…"
+    }
+
+    /// 与网页版 renderChatSub 一致：群显示「N 位成员 · M 人在线」，单聊显示「● 在线」或「CC号：xxx」
     private var subtitle: String {
-        if isGroup { return "群聊" }
-        if let p = peer { return p.onlineNow ? "在线" : "离线" }
+        if isGroup {
+            let members = groupInfo?.members ?? []
+            let onlineCount = members.filter { $0.online == true }.count
+            let head = members.isEmpty ? "群聊" : "\(members.count) 位成员"
+            return onlineCount > 0 ? "\(head) · \(onlineCount) 人在线" : head
+        }
+        if let p = peer { return p.onlineNow ? "在线" : "CC号：" + (p.account ?? "—") }
         return engine.connected ? "在线" : "连接中…"
+    }
+
+    /// 群公告条（网页版 #chatNotice）
+    private var groupNoticeBar: some View {
+        Button { showGroupSettings = true } label: {
+            HStack(spacing: 7) {
+                CCIconView("i-megaphone", size: 14, color: CC.gold2)
+                Text(groupNoticeText)
+                    .font(.system(size: 12)).foregroundColor(CC.text2)
+                    .lineLimit(1)
+                Spacer(minLength: 4)
+                CCIconView("i-chevron-right", size: 11, color: CC.text3)
+            }
+            .padding(.horizontal, 12).frame(height: 34)
+            .background(CC.gold1.opacity(0.18))
+        }
+        .buttonStyle(.plain)
+    }
+
+    private var groupNoticeText: String {
+        let n = (groupInfo?.notice ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        return n.isEmpty ? "" : n
     }
 
     var body: some View {
         VStack(spacing: 0) {
             header
+            if isGroup && !groupNoticeText.isEmpty { groupNoticeBar }
             ZStack {
                 CC.chatBg.ignoresSafeArea()
                 messagesList
@@ -143,7 +180,21 @@ struct ChatView: View {
                                        set: { if $0 == nil { viewerImage = nil } })) { box in
             ImageViewer(image: box.image)
         }
-        .onAppear { recorder.requestPermission() }
+        .onChange(of: draft) { v in
+            guard !v.isEmpty else { return }
+            let now = Date()
+            if lastTypingAt == nil || now.timeIntervalSince(lastTypingAt!) > 2.5 {
+                lastTypingAt = now
+                Task { try? await CCAPI.shared.sendTyping(convId: convId) }
+            }
+        }
+        .onAppear {
+            recorder.requestPermission()
+            if isGroup { loadGroup() }
+        }
+        .onChange(of: showGroupSettings) { v in
+            if !v && isGroup { loadGroup() }
+        }
     }
 
     // MARK: 头部
@@ -163,7 +214,11 @@ struct ChatView: View {
             .buttonStyle(.plain)
             VStack(alignment: .leading, spacing: 1) {
                 Text(title).font(.system(size: 16, weight: .semibold)).foregroundColor(CC.text)
-                Text(subtitle).font(.system(size: 11)).foregroundColor(CC.text3)
+                if let typingText {
+                    Text(typingText).font(.system(size: 11)).foregroundColor(CC.greenDark)
+                } else {
+                    Text(subtitle).font(.system(size: 11)).foregroundColor(CC.text3)
+                }
             }
             Spacer()
             Button { if isGroup { showGroupSettings = true } else { showChatInfo = true } } label: {
@@ -182,6 +237,11 @@ struct ChatView: View {
     private var headerAvatar: String? {
         guard let c = engine.conversations.first(where: { $0.convId == convId }) else { return nil }
         return c.peerAvatarImage
+    }
+
+    private func loadGroup() {
+        guard let gid = groupId else { return }
+        Task { groupInfo = try? await CCAPI.shared.groupInfo(id: gid) }
     }
 
     private var directPeerId: String? {

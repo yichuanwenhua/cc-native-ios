@@ -46,7 +46,7 @@ struct SessionListView: View {
                         if !editing { searchHits = [] }
                     })
                     .textFieldStyle(.plain)
-                    .font(.system(size: 14))
+                    .font(.system(size: 13.5))
                     .onSubmit { runSearch() }
                     .onChange(of: keyword) { v in
                         if v.isEmpty { searchHits = [] }
@@ -59,10 +59,10 @@ struct SessionListView: View {
                         }
                     }
                 }
-                .padding(.horizontal, 9)
-                .frame(height: 32)
+                .padding(.horizontal, 10)
+                .frame(height: 36)
                 .background(CC.hover)
-                .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                .clipShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
 
                 Menu {
                     Button { nav.push(.scan) } label: { Text("扫一扫") }

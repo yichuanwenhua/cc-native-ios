@@ -72,6 +72,8 @@ struct CCGroupMember: Decodable, Identifiable {
     var avatarImage: String?
     var role: String?
     var muted: Bool?
+    var online: Bool?
+    var alias: String?
 }
 
 struct CCGroupInfo: Decodable {
@@ -207,5 +209,13 @@ extension CCAPI {
         var body: [String: Any] = ["nickname": nickname]
         if let userId { body["userId"] = userId }
         _ = try await call("/groups/\(id)/nickname", method: "POST", body: body, as: CCEmpty.self)
+    }
+}
+
+extension CCAPI {
+    /// 上报「正在输入」（网页版 /typing，2.5 秒节流由调用方控制）
+    func sendTyping(convId: String) async throws {
+        let _: CCEmpty = try await call("/typing", method: "POST",
+                                       body: ["convId": convId], as: CCEmpty.self)
     }
 }

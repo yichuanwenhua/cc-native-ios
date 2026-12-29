@@ -17,6 +17,8 @@ final class SyncEngine: ObservableObject {
     @Published private(set) var me: CCUser?
     @Published private(set) var conversations: [ConvRow] = []
     @Published private(set) var friends: [CCUser] = []
+    /// 正在输入：convId -> (昵称, 到期时间)
+    @Published var typing: [String: (name: String, until: Date)] = [:]
     @Published private(set) var connected = false
     @Published private(set) var syncing = false
     @Published private(set) var requestCount = 0
@@ -211,6 +213,17 @@ final class SyncEngine: ObservableObject {
             }
             reloadLocal()
             NotificationCenter.default.post(name: .ccMessagesChanged, object: m.convId)
+
+        case "typing":
+            guard let cid = obj["convId"] as? String,
+                  let uid = obj["userId"] as? String, uid != myId else { return }
+            let name = (obj["nickname"] as? String) ?? "对方"
+            typing[cid] = (name, Date().addingTimeInterval(2.6))
+            let target = cid
+            Task { @MainActor in
+                try? await Task.sleep(nanoseconds: 2_700_000_000)
+                if let t = typing[target], t.until <= Date() { typing[target] = nil }
+            }
 
         case "friend", "request":
             requestCount = (obj["count"] as? Int) ?? requestCount
