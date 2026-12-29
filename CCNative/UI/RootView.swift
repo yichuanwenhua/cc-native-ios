@@ -34,6 +34,7 @@ enum CCDest: Hashable {
     case newFriends
     case addFriend
     case about
+    case guide
     case legal(String)
     case editProfile
     case security
@@ -199,6 +200,8 @@ struct MainShell: View {
             AddFriendPage(onBack: { nav.back() })
         case .about:
             AboutPage(onBack: { nav.back() })
+        case .guide:
+            GuidePage(onBack: { nav.back() })
         case .legal(let kind):
             LegalPage(kind: kind, onBack: { nav.back() })
         case .editProfile:

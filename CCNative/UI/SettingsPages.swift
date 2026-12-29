@@ -61,7 +61,7 @@ struct SettingsPage: View {
                     CCGroup(title: "关于") {
                         CCRow(icon: "info.circle", title: "关于 CC", detail: CCConfig.appVersion) { nav.push(.about) }
                         CCDivider()
-                        CCRow(icon: "sparkles", title: "功能介绍", subtitle: "核心功能与截图") { nav.push(.about) }
+                        CCRow(icon: "sparkles", title: "功能介绍", subtitle: "五组 \(CCGuideBook.all.count) 项 · 真机截图") { nav.push(.guide) }
                     }
 
                     CCGroup {
@@ -113,18 +113,9 @@ struct AboutPage: View {
                     .frame(maxWidth: .infinity).padding(.vertical, 20)
 
                     CCGroup(title: "功能介绍") {
-                        ForEach(features.indices, id: \.self) { i in
-                            HStack(alignment: .top, spacing: 10) {
-                                CCIconView(features[i].1, size: 20)
-                                    .font(.system(size: 15)).foregroundColor(CC.green).frame(width: 24)
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text(features[i].0).font(.system(size: 15)).foregroundColor(CC.text)
-                                    Text(features[i].2).font(.system(size: 12)).foregroundColor(CC.text3)
-                                        .fixedSize(horizontal: false, vertical: true)
-                                }
-                                Spacer()
-                            }
-                            .padding(.horizontal, 14).padding(.vertical, 10)
+                        CCRow(icon: "i-sparkles", iconColor: CC.green, title: "查看功能介绍",
+                              subtitle: "五组 \(CCGuideBook.all.count) 项 · 每项配真机截图") {
+                            nav.push(.guide)
                         }
                     }
 
@@ -142,16 +133,6 @@ struct AboutPage: View {
             }
         }
         .background(CC.bg)
-    }
-
-    private var features: [(String, String, String)] {
-        [
-            ("即时聊天", "bubble.left.and.bubble.right", "文字、图片、表情与已读回执，会话列表按最新消息排序"),
-            ("本地存储", "internaldrive", "聊天记录写入本机 SQLite，二次进站秒开，不再整页刷新"),
-            ("同频聊天", "dot.radiowaves.left.and.right", "全平台公共交流入口，随时开聊"),
-            ("朋友圈与话题", "photo.on.rectangle.angled", "发动态、看好友动态，话题广场一起聊"),
-            ("会员与钱包", "crown", "会员权益、卡包、零钱与交易明细"),
-        ]
     }
 }
 

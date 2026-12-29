@@ -31,30 +31,32 @@ struct MeView: View {
                     profileCard
                     vipCard
                     CCGroup {
+                        CCRow(icon: "i-crown", iconColor: CC.gold2, title: "会员服务",
+                              subtitle: (me?.isVIP ?? false) ? "已开通" : "未开通",
+                              detail: (me?.isVIP ?? false) ? "已开通" : "未开通") {
+                            nav.push(.vip)
+                        }
+                        CCDivider()
                         CCRow(icon: "i-wallet", iconColor: CC.green, title: "钱包",
-                              subtitle: "零钱由平台统一充值", detail: showBalance ? money : "****") {
+                              subtitle: "零钱由平台统一充值",
+                              detail: showBalance ? money : "****") {
                             nav.push(.wallet)
                         }
                         CCDivider()
-                        CCRow(icon: "i-ticket", iconColor: CC.gold2, title: "卡包",
-                              subtitle: cardCount > 0 ? "会员卡 \(cardCount) 张" : "暂无") {
+                        CCRow(icon: "i-gift", iconColor: CC.gold2, title: "卡包",
+                              subtitle: cardCount > 0 ? "激活或送给好友" : "平台更新会赠送",
+                              detail: cardCount > 0 ? "\(cardCount) 张" : "暂无") {
                             nav.push(.cards)
                         }
                     }
                     CCGroup {
-                        CCRow(icon: "i-crown", iconColor: CC.gold2,
-                              title: "会员服务",
-                              subtitle: (me?.isVIP ?? false) ? "已开通" : "未开通",
-                              detail: (me?.isVIP ?? false) ? "查看权益" : "去开通") {
-                            nav.push(.vip)
-                        }
-                        CCDivider()
                         CCRow(icon: "i-settings", iconColor: CC.text2, title: "设置",
                               subtitle: "账号安全 · 隐私") {
                             nav.push(.settings)
                         }
                     }
-                    Text("CC \(CCConfig.appVersion)")
+                    // 网页版 me2-foot：版本 + 云端漫游天数
+                    Text("CC v\(CCConfig.appVersion) · 聊天记录云端保存 \((me?.isVIP ?? false) ? "7" : "3") 天")
                         .font(.system(size: 11)).foregroundColor(CC.text3)
                         .frame(maxWidth: .infinity).padding(.bottom, 16)
                 }
@@ -71,8 +73,7 @@ struct MeView: View {
     }
 
     private var profileCard: some View {
-        Button { nav.push(.profile(engine.myId)) } label: {
-            HStack(spacing: 14) {
+        HStack(spacing: 14) {
                 CCAvatar(url: me?.avatarImage, name: me?.displayName ?? "我", size: 62, radius: 12)
                 VStack(alignment: .leading, spacing: 5) {
                     HStack(spacing: 6) {
@@ -86,24 +87,48 @@ struct MeView: View {
                         engine.toast = "CC 号已复制"
                     } label: {
                         HStack(spacing: 4) {
-                            Text("CC号 \(me?.account ?? "")")
-                                .font(.system(size: 12)).foregroundColor(CC.text3)
-                            CCIconView("doc.on.doc", size: 10, color: CC.text3)
+                            Text("CC 号").font(.system(size: 11)).foregroundColor(CC.text3)
+                            Text(me?.account ?? "")
+                                .font(.system(size: 12.5, weight: .semibold)).foregroundColor(CC.text)
+                            if me?.lucky == true {
+                                Text("靓号").font(.system(size: 9, weight: .heavy)).foregroundColor(.white)
+                                    .padding(.horizontal, 4).frame(height: 14)
+                                    .background(CC.gold2).clipShape(Capsule())
+                            }
+                            CCIconView("i-copy", size: 11, color: CC.text3)
                         }
                     }
-                    Text(me?.signature?.isEmpty == false ? (me?.signature ?? "") : "编辑签名")
-                        .font(.system(size: 12)).foregroundColor(CC.text3).lineLimit(1)
+                    // 网页版 me2-chip：签名，没签名时提示加状态
+                    HStack(spacing: 4) {
+                        CCIconView(me?.signature?.isEmpty == false ? "i-smile" : "i-circle-plus",
+                                   size: 12, color: CC.text3)
+                        Text(me?.signature?.isEmpty == false ? (me?.signature ?? "") : "加个状态")
+                            .font(.system(size: 12)).foregroundColor(CC.text3).lineLimit(1)
+                    }
+                    .padding(.horizontal, 8).frame(height: 22)
+                    .background(CC.hover)
+                    .clipShape(Capsule())
                 }
                 Spacer(minLength: 4)
-                CCIconView("i-qr-code", size: 19, color: CC.text2)
-                    .font(.system(size: 18)).foregroundColor(CC.text3)
-                    .padding(6)
+                Button {
+                    UIPasteboard.general.string = me?.account
+                    engine.toast = "CC 号已复制"
+                } label: {
+                    CCIconView("i-copy", size: 16, color: CC.text3)
+                        .frame(width: 28, height: 28)
+                }
+                .buttonStyle(.plain)
+                Button { nav.push(.scan) } label: {
+                    CCIconView("i-qr-code", size: 19, color: CC.text2)
+                        .frame(width: 32, height: 32)
+                }
+                .buttonStyle(.plain)
             }
-            .padding(14)
-            .ccCard()
-            .padding(.horizontal, 12)
-        }
-        .buttonStyle(CCRowButtonStyle())
+        .padding(14)
+        .ccCard()
+        .padding(.horizontal, 12)
+        .contentShape(Rectangle())
+        .onTapGesture { nav.push(.profile(engine.myId)) }
     }
 
     private var vipCard: some View {
