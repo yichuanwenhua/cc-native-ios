@@ -1,129 +1,107 @@
 import SwiftUI
 
-/// 通讯录：新朋友 / 群聊 / 好友（对齐网页版 #listContainer 的通讯录流）
+/// 通讯录：与网页版 renderContacts 一致
+/// 搜索框 + 三条入口（新的朋友 / 添加好友 / 群聊）+ 按拼音首字母分组的好友列表
 @MainActor
 struct ContactsView: View {
     @EnvironmentObject private var engine: SyncEngine
     @EnvironmentObject private var nav: CCNav
+    @State private var query = ""
     @State private var showGroups = false
 
     private var groups: [ConvRow] { engine.conversations.filter { $0.type == "group" } }
+
     private var friends: [CCUser] {
-        engine.friends.sorted { a, b in
-            let ra = a.remark?.isEmpty == false ? (a.remark ?? "") : a.displayName
-            let rb = b.remark?.isEmpty == false ? (b.remark ?? "") : b.displayName
-            return ra.localizedCompare(rb) == .orderedAscending
+        var list = engine.friends
+        let q = query.trimmingCharacters(in: .whitespaces).lowercased()
+        if !q.isEmpty {
+            list = list.filter {
+                $0.displayName.lowercased().contains(q) || ($0.account ?? "").lowercased().contains(q)
+            }
         }
+        return list
+    }
+
+    /// 分字母段：与网页版 nameInitial 一致（英文取首字母大写，中文按拼音边界，其余归 #）
+    private var sections: [(String, [CCUser])] {
+        var map: [String: [CCUser]] = [:]
+        for f in friends { map[CCContactIndex.initial(f.displayName), default: []].append(f) }
+        var keys = "ABCDEFGHIJKLMNOPQRSTUVWXYZ".filter { map[String($0)] != nil }.map { String($0) }
+        if map["#"] != nil { keys.append("#") }
+        return keys.map { k in
+            (k, (map[k] ?? []).sorted { zhCompare($0.displayName, $1.displayName) })
+        }
+    }
+
+    private func zhCompare(_ a: String, _ b: String) -> Bool {
+        a.compare(b, options: [], range: nil, locale: Locale(identifier: "zh_Hans_CN")) == .orderedAscending
     }
 
     var body: some View {
         VStack(spacing: 0) {
-            headerText
+            header
             ScrollView {
-                VStack(spacing: 12) {
-                    CCGroup {
-                        row(icon: "person.badge.plus", color: CC.gold2, title: "新的朋友",
-                            detail: engine.requestCount > 0 ? "\(engine.requestCount)" : nil) {
+                VStack(spacing: 0) {
+                    searchBox.padding(.horizontal, 10).padding(.top, 10)
+
+                    VStack(spacing: 0) {
+                        entry(icon: "i-user-round-plus", bg: Color(red: 240 / 255, green: 160 / 255, blue: 32 / 255),
+                              title: "新的朋友",
+                              sub: engine.requestCount > 0
+                                ? "\(engine.requestCount) 条待处理的好友申请" : "查看好友申请与验证消息",
+                              badge: engine.requestCount > 0 ? "\(engine.requestCount)" : nil) {
                             nav.push(.newFriends)
                         }
-                        CCDivider()
-                        row(icon: "bubble.left.and.bubble.right.fill", color: CC.green, title: "群聊",
-                            detail: groups.isEmpty ? nil : "\(groups.count)") {
+                        entry(icon: "i-search", bg: CC.green,
+                              title: "添加好友", sub: "搜索 CC 号或昵称，先看主页再加") {
+                            nav.push(.addFriend)
+                        }
+                        entry(icon: "i-users", bg: Color(red: 76 / 255, green: 139 / 255, blue: 245 / 255),
+                              title: "群聊", sub: "\(groups.count) 个群聊 · 发起群聊") {
                             showGroups = true
                         }
                     }
+                    .padding(.horizontal, 2)
 
-                    CCGroup(title: "好友 \(friends.count)") {
-                        ForEach(Array(friends.enumerated()), id: \.element.id) { idx, f in
-                            Button {
-                                if let conv = conversationId(for: f) {
-                                    nav.select(conv)
-                                } else {
-                                    nav.push(.profile(f.id))
-                                }
-                            } label: {
-                                HStack(spacing: 12) {
-                                    ZStack(alignment: .topTrailing) {
-                                        CCAvatar(url: f.avatarImage, name: f.displayName, size: 42)
-                                        Circle()
-                                            .fill(f.onlineNow ? CC.green : Color.clear)
-                                            .frame(width: 9, height: 9)
-                                            .overlay(Circle().stroke(CC.card, lineWidth: 1.5))
-                                            .offset(x: 1, y: 1)
-                                    }
-                                    VStack(alignment: .leading, spacing: 2) {
-                                        HStack(spacing: 5) {
-                                            Text(f.remark?.isEmpty == false ? (f.remark ?? "") : f.displayName)
-                                                .font(.system(size: 16)).foregroundColor(CC.text)
-                                            if f.isVIP { CCVIPTag() }
-                                            if f.isOfficialAccount { CCOfficialTag(type: f.officialTypeValue) }
-                                        }
-                                        if let sig = f.signature, !sig.isEmpty {
-                                            Text(sig).font(.system(size: 12)).foregroundColor(CC.text3).lineLimit(1)
-                                        }
-                                    }
-                                    Spacer()
-                                    CCIconView("chevron.right", size: 13, color: CC.text3.opacity(0.8))
-                                        .font(.system(size: 12, weight: .semibold))
-                                        .foregroundColor(CC.text3.opacity(0.8))
-                                }
-                                .padding(.horizontal, 14).frame(height: 62)
-                                .contentShape(Rectangle())
+                    Text("好友（\(engine.friends.count)）")
+                        .font(.system(size: 12)).foregroundColor(CC.text3)
+                        .tracking(0.4)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.horizontal, 10).padding(.top, 16).padding(.bottom, 6)
+
+                    if sections.isEmpty {
+                        Text(query.isEmpty ? "还没有好友，点右上角添加" : "没有匹配的好友")
+                            .font(.system(size: 13)).foregroundColor(CC.text3)
+                            .frame(maxWidth: .infinity).padding(.vertical, 26)
+                    } else {
+                        ForEach(sections, id: \.0) { sec in
+                            Text(sec.0)
+                                .font(.system(size: 11.5, weight: .semibold)).foregroundColor(CC.text3)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .padding(.horizontal, 12).padding(.top, 10).padding(.bottom, 3)
+                            ForEach(sec.1) { f in
+                                Button { nav.push(.profile(f.id)) } label: { friendRow(f) }
+                                    .buttonStyle(CCRowButtonStyle())
                             }
-                            .buttonStyle(CCRowButtonStyle())
-                            if idx < friends.count - 1 { CCDivider(inset: 68) }
-                        }
-                        if friends.isEmpty {
-                            Text("还没有好友，点右上角「+」添加")
-                                .font(.system(size: 13)).foregroundColor(CC.text3)
-                                .frame(maxWidth: .infinity).padding(.vertical, 26)
                         }
                     }
+                    Spacer(minLength: 20)
                 }
-                .padding(.vertical, 12)
             }
         }
         .background(CC.bg)
-        .sheet(isPresented: $showGroups) {
-            NavigationStack {
-                List {
-                    ForEach(groups) { g in
-                        Button {
-                            showGroups = false
-                            nav.select(g.convId)
-                        } label: {
-                            HStack(spacing: 12) {
-                                CCAvatar(url: g.peerAvatarImage, name: g.title, size: 38)
-                                Text(g.title).font(.system(size: 15)).foregroundColor(CC.text)
-                                Spacer()
-                            }
-                        }
-                    }
-                    if groups.isEmpty {
-                        Text("还没有群聊").font(.system(size: 13)).foregroundColor(CC.text3)
-                    }
-                }
-                .navigationTitle("群聊")
-                .navigationBarTitleDisplayMode(.inline)
-                .toolbar {
-                    ToolbarItem(placement: .cancellationAction) {
-                        Button("关闭") { showGroups = false }
-                    }
-                }
-            }
-            .presentationDetents([.medium, .large])
-        }
+        .sheet(isPresented: $showGroups) { groupsSheet }
     }
 
-    private var headerText: some View {
+    private var header: some View {
         HStack {
             Text("通讯录").font(.system(size: 17, weight: .semibold)).foregroundColor(CC.text)
             Spacer()
             Button { nav.push(.addFriend) } label: {
-                CCIconView("i-user-round-plus", size: 19, color: CC.text2)
-                    .font(.system(size: 18)).foregroundColor(CC.text)
+                CCIconView("i-user-round-plus", size: 19, color: CC.text)
                     .frame(width: 32, height: 32)
             }
+            .buttonStyle(.plain)
         }
         .padding(.horizontal, 14)
         .frame(height: CC.headH)
@@ -131,13 +109,138 @@ struct ContactsView: View {
         .overlay(Rectangle().fill(CC.line).frame(height: 0.5), alignment: .bottom)
     }
 
-    private func row(icon: String, color: Color, title: String, detail: String?, action: @escaping () -> Void) -> some View {
-        CCRow(icon: icon, iconColor: color, title: title, detail: detail, action: action)
+    private var searchBox: some View {
+        HStack(spacing: 6) {
+            CCIconView("i-search", size: 16, color: CC.text3)
+            TextField("搜索好友", text: $query)
+                .textFieldStyle(.plain).font(.system(size: 13.5))
+            if !query.isEmpty {
+                Button { query = "" } label: {
+                    CCIconView("i-x", size: 15, color: CC.text3)
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .padding(.horizontal, 10)
+        .frame(height: 36)
+        .background(CC.hover)
+        .clipShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
     }
 
-    private func conversationId(for user: CCUser) -> String? {
-        let id = "d:" + [engine.myId, user.id].sorted().joined(separator: ":")
-        return engine.conversations.contains(where: { $0.convId == id }) ? id : nil
+    private func entry(icon: String, bg: Color, title: String, sub: String, badge: String? = nil,
+                       action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 11) {
+                ZStack {
+                    RoundedRectangle(cornerRadius: 9, style: .continuous).fill(bg)
+                    CCIconView(icon, size: 22, color: .white)
+                }
+                .frame(width: 42, height: 42)
+                VStack(alignment: .leading, spacing: 2) {
+                    HStack(spacing: 4) {
+                        Text(title).font(.system(size: 14.5, weight: .medium)).foregroundColor(CC.text)
+                        if let badge {
+                            Text(badge)
+                                .font(.system(size: 11, weight: .medium)).foregroundColor(.white)
+                                .padding(.horizontal, 5).frame(minWidth: 17, minHeight: 17)
+                                .background(Color(red: 231 / 255, green: 76 / 255, blue: 76 / 255))
+                                .clipShape(Capsule())
+                        }
+                    }
+                    Text(sub).font(.system(size: 12)).foregroundColor(CC.text3).lineLimit(1)
+                }
+                Spacer(minLength: 0)
+                CCIconView("i-chevron-right", size: 17, color: CC.text3)
+            }
+            .padding(10)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(CCRowButtonStyle())
+    }
+
+    private func friendRow(_ f: CCUser) -> some View {
+        HStack(spacing: 10) {
+            ZStack(alignment: .bottomTrailing) {
+                CCAvatar(url: f.avatarImage, name: f.displayName, size: 42)
+                if f.onlineNow {
+                    Circle().fill(CC.green).frame(width: 9, height: 9)
+                        .overlay(Circle().stroke(CC.bg, lineWidth: 1.5))
+                }
+            }
+            VStack(alignment: .leading, spacing: 2) {
+                HStack(spacing: 5) {
+                    Text(f.remark?.isEmpty == false ? (f.remark ?? "") : f.displayName)
+                        .font(.system(size: 15.5)).foregroundColor(CC.text).lineLimit(1)
+                    if f.isVIP { CCVIPTag() }
+                    if f.isOfficialAccount { CCOfficialTag(type: f.officialTypeValue) }
+                }
+                Text(f.onlineNow ? "在线" : "CC号：\(f.account ?? "")")
+                    .font(.system(size: 12))
+                    .foregroundColor(f.onlineNow ? CC.green : CC.text3)
+                    .lineLimit(1)
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 10).padding(.vertical, 8)
+        .contentShape(Rectangle())
+    }
+
+    private var groupsSheet: some View {
+        NavigationStack {
+            List {
+                ForEach(groups) { g in
+                    Button {
+                        showGroups = false
+                        nav.select(g.convId)
+                    } label: {
+                        HStack(spacing: 12) {
+                            CCAvatar(url: g.peerAvatarImage, name: g.title, size: 38)
+                            Text(g.title).font(.system(size: 15)).foregroundColor(CC.text)
+                            Spacer()
+                        }
+                    }
+                }
+                if groups.isEmpty {
+                    Text("还没有群聊 · 从消息页右上角发起").font(.system(size: 13)).foregroundColor(CC.text3)
+                }
+            }
+            .navigationTitle("群聊")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("关闭") { showGroups = false }
+                }
+            }
+        }
+        .presentationDetents([.medium, .large])
+    }
+}
+
+// MARK: - 拼音首字母（复刻网页版 PY_BOUNDS + Intl.Collator('zh-Hans-CN')）
+
+enum CCContactIndex {
+    private static let bounds: [(String, String)] = [
+        ("A", "阿"), ("B", "八"), ("C", "嚓"), ("D", "搭"), ("E", "蛾"), ("F", "发"),
+        ("G", "噶"), ("H", "哈"), ("J", "讥"), ("K", "喀"), ("L", "垃"), ("M", "妈"),
+        ("N", "拿"), ("O", "哦"), ("P", "啪"), ("Q", "期"), ("R", "然"), ("S", "撒"),
+        ("T", "塌"), ("W", "挖"), ("X", "昔"), ("Y", "压"), ("Z", "匝"),
+    ]
+
+    static func initial(_ name: String) -> String {
+        let s = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let first = s.first else { return "#" }
+        if first.isASCII, first.isLetter { return String(first).uppercased() }
+        let str = String(first)
+        guard str.range(of: "\\p{Han}", options: .regularExpression) != nil else { return "#" }
+        var letter = "A"
+        for (l, b) in bounds {
+            if str.compare(b, options: [], range: nil, locale: Locale(identifier: "zh_Hans_CN")) != .orderedAscending {
+                letter = l
+            } else {
+                break
+            }
+        }
+        return letter
     }
 }
 
