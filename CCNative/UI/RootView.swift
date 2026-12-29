@@ -61,6 +61,12 @@ struct RootView: View {
     @State private var loggedIn = CCAPI.token != nil
     @State private var showOnboarding = false
 
+    init() {
+        #if targetEnvironment(simulator)
+        CCSimSeed.installIfNeeded()
+        #endif
+    }
+
     var body: some View {
         ZStack {
             if loggedIn {
@@ -98,12 +104,57 @@ struct RootView: View {
         .onAppear {
             loggedIn = CCAPI.token != nil
             if loggedIn && !CCConfig.onboardingDone { showOnboarding = true }
+            #if targetEnvironment(simulator)
+            if CCSimSeed.enabled {
+                engine.reloadLocal()
+                Task { await applySimRoute() }
+            }
+            #endif
         }
         .sheet(isPresented: $showOnboarding) {
             PermissionOnboardingView()
         }
     }
 }
+
+#if targetEnvironment(simulator)
+extension RootView {
+    /// 模拟器截图：按 CC_SIM_ROUTE 直接落到指定页面
+    func applySimRoute() async {
+        let r = CCSimSeed.route
+        guard !r.isEmpty else { return }
+        try? await Task.sleep(nanoseconds: 500_000_000)
+        engine.reloadLocal()
+        if !engine.conversations.isEmpty { nav.conv = engine.conversations.first?.convId }
+        switch r {
+        case "chat":
+            nav.tab = .chat
+            nav.select("d:u101:u102")
+        case "contacts": nav.tab = .contacts
+        case "discover": nav.tab = .discover
+        case "me": nav.tab = .me
+        case "settings": nav.push(.settings)
+        case "guide": nav.push(.guide)
+        case "about": nav.push(.about)
+        case "vip": nav.push(.vip)
+        case "wallet": nav.push(.wallet)
+        case "cards": nav.push(.cards)
+        case "profile": nav.push(.profile("u103"))
+        case "moments": nav.push(.moments)
+        case "topics": nav.push(.topics)
+        case "nearby": nav.push(.nearby)
+        case "welfare": nav.push(.welfare)
+        case "games": nav.push(.games)
+        case "scan": nav.push(.scan)
+        case "square": nav.push(.square)
+        case "edit": nav.push(.editProfile)
+        case "newfriends": nav.push(.newFriends)
+        case "addfriend": nav.push(.addFriend)
+        default: nav.tab = .chat
+        }
+    }
+}
+#endif
 
 // MARK: - 主框架：宽屏三栏 / 手机单栏
 
