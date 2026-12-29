@@ -234,6 +234,7 @@ struct EditProfilePage: View {
     @State private var nickname = ""
     @State private var signature = ""
     @State private var region = ""
+    @State private var showRegion = false
     @State private var avatarItem: PhotosPickerItem? = nil
     @State private var coverItem: PhotosPickerItem? = nil
     @State private var busy = false
@@ -274,9 +275,10 @@ struct EditProfilePage: View {
                         CCDivider()
                         field("签名", text: $signature, placeholder: "一句话介绍自己")
                         CCDivider()
-                        field("地区", text: $region, placeholder: "例如：湖北 武汉")
+                        CCRow(icon: "i-map-pin", title: "地区",
+                              detail: region.isEmpty ? "未设置" : region) { showRegion = true }
                         CCDivider()
-                        CCRow(icon: "number", title: "CC 号", detail: engine.me?.account ?? "", chevron: false)
+                        CCRow(icon: "i-hash", title: "CC 号", detail: engine.me?.account ?? "", chevron: false)
                     }
                 }
                 .padding(.vertical, 12)
@@ -317,6 +319,13 @@ struct EditProfilePage: View {
                 }
                 coverItem = nil
             }
+        }
+        .sheet(isPresented: $showRegion) {
+            RegionPickerSheet(current: region) { v in
+                region = v
+                engine.toast = "地区已选：\(v)"
+            }
+            .presentationDetents([.medium, .large])
         }
     }
 

@@ -26,6 +26,7 @@ struct ChatView: View {
     @State private var showGamePicker = false
     @State private var openGameId: String? = nil
     @State private var openGame: IdentifiedGame? = nil
+    @State private var forwardRow: MsgRow? = nil
     @State private var openPacketId: String? = nil
     @State private var openTransferId: String? = nil
     @State private var viewerImage: UIImage? = nil
@@ -90,6 +91,12 @@ struct ChatView: View {
         }
         .sheet(isPresented: $showGroupSettings) {
             GroupSettingsPage(convId: convId, groupId: groupId ?? "", onBack: { showGroupSettings = false })
+        }
+        .sheet(item: $forwardRow) { r in
+            ForwardSheet(row: r) { convId in
+                if convId == self.convId { reload() }
+            }
+            .presentationDetents([.medium, .large])
         }
         .sheet(isPresented: $showGamePicker) {
             GamePickerSheet(convId: convId) { g in
@@ -195,6 +202,7 @@ struct ChatView: View {
                                       onOpenPacket: { openPacketId = m.ref },
                                       onOpenTransfer: { openTransferId = m.ref },
                                       onOpenGame: { openGameId = m.ref },
+                                      onForward: { forwardRow = m },
                                       onRecall: { Task { await engine.recall(messageId: m.id, convId: convId); reload() } },
                                       onDelete: { LocalDB.shared.deleteMessage(id: m.id); reload() })
                             .id(m.id)
@@ -432,6 +440,7 @@ private struct MessageBubble: View {
     var onOpenPacket: () -> Void
     var onOpenTransfer: () -> Void
     var onOpenGame: () -> Void
+    var onForward: () -> Void
     var onRecall: () -> Void
     var onDelete: () -> Void
 
@@ -455,6 +464,9 @@ private struct MessageBubble: View {
                 }
                 if row.type == "image" {
                     Button("查看大图") { onTapImage(row.url) }
+                }
+                if ["text", "image"].contains(row.type) && !row.recalled {
+                    Button("转发") { onForward() }
                 }
                 if mine && !row.recalled && ["text", "image", "voice"].contains(row.type) {
                     Button("撤回", role: .destructive) { onRecall() }
