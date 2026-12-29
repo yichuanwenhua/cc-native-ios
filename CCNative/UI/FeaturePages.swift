@@ -191,9 +191,11 @@ struct ProfilePage: View {
 @MainActor
 struct VipCenterPage: View {
     @EnvironmentObject private var engine: SyncEngine
+    @EnvironmentObject private var nav: CCNav
     var onBack: () -> Void
     @State private var state: CCVipResp? = nil
     @State private var busy = false
+    @State private var showGift = false
 
     var body: some View {
         VStack(spacing: 0) {
@@ -201,6 +203,7 @@ struct VipCenterPage: View {
             ScrollView {
                 VStack(spacing: 14) {
                     headerCard
+                    minisSection
                     plansSection
                     benefitsSection
                     historySection
@@ -209,7 +212,38 @@ struct VipCenterPage: View {
             }
         }
         .background(CC.bg)
+        .sheet(isPresented: $showGift) {
+            VipGiftSheet().presentationDetents([.large])
+        }
         .task { await load() }
+    }
+
+    /// 我的会员卡 / 赠送好友（网页版 .vipx-minis）
+    private var minisSection: some View {
+        HStack(spacing: 8) {
+            Button { nav.push(.cards) } label: { mini(icon: "i-gift", title: "我的会员卡", sub: "激活或送给好友", alt: false) }
+                .buttonStyle(.plain)
+            Button { showGift = true } label: { mini(icon: "i-send-horizontal", title: "赠送好友", sub: "把时长当作礼物", alt: true) }
+                .buttonStyle(.plain)
+        }
+        .padding(.horizontal, 12)
+    }
+
+    private func mini(icon: String, title: String, sub: String, alt: Bool) -> some View {
+        HStack(spacing: 9) {
+            CCIconView(icon, size: 19, color: alt ? CC.gold2 : CC.green)
+                .frame(width: 34, height: 34)
+                .background((alt ? CC.gold2 : CC.green).opacity(0.12))
+                .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+            VStack(alignment: .leading, spacing: 1) {
+                Text(title).font(.system(size: 13, weight: .semibold)).foregroundColor(CC.text)
+                Text(sub).font(.system(size: 10.5)).foregroundColor(CC.text3).lineLimit(1)
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 10).frame(maxWidth: .infinity).frame(height: 52)
+        .background(CC.card)
+        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
     }
 
     private var headerCard: some View {

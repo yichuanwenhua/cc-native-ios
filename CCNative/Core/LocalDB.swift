@@ -387,6 +387,16 @@ final class LocalDB {
         }
     }
 
+    func clearMessages(convId: String) {
+        q.sync {
+            var stmt: OpaquePointer?
+            guard sqlite3_prepare_v2(db, "DELETE FROM msg WHERE convId=?", -1, &stmt, nil) == SQLITE_OK else { return }
+            defer { sqlite3_finalize(stmt) }
+            bindText(stmt, 1, convId)
+            sqlite3_step(stmt)
+        }
+    }
+
     func deleteMessage(id: String) {
         q.sync {
             var stmt: OpaquePointer?

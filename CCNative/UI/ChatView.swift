@@ -19,6 +19,7 @@ struct ChatView: View {
     @State private var sending = false
     @State private var peer: CCUser? = nil
     @State private var showInfo = false
+    @State private var showChatInfo = false
     @State private var showGroupSettings = false
     @State private var showPacket = false
     @State private var showTransfer = false
@@ -105,6 +106,14 @@ struct ChatView: View {
             }
             .presentationDetents([.medium, .large])
         }
+        .sheet(isPresented: $showChatInfo) {
+            if let p = directPeerId {
+                ChatInfoSheet(peerId: p, convId: convId,
+                              onOpenProfile: { nav.push(.profile(p)) },
+                              onChanged: { reload() })
+                    .presentationDetents([.large])
+            }
+        }
         .sheet(item: $openGame) { box in
             ServerGameSheet(convId: convId, initial: box.game)
                 .presentationDetents([.large])
@@ -146,12 +155,18 @@ struct ChatView: View {
                     .font(.system(size: 17, weight: .semibold))
                     .foregroundColor(CC.text).frame(width: 30, height: 32)
             }
+            Button {
+                if isGroup { showGroupSettings = true } else if let p = directPeerId { nav.push(.profile(p)) }
+            } label: {
+                CCAvatar(url: headerAvatar, name: title, size: 30)
+            }
+            .buttonStyle(.plain)
             VStack(alignment: .leading, spacing: 1) {
                 Text(title).font(.system(size: 16, weight: .semibold)).foregroundColor(CC.text)
                 Text(subtitle).font(.system(size: 11)).foregroundColor(CC.text3)
             }
             Spacer()
-            Button { showInfo = true } label: {
+            Button { if isGroup { showGroupSettings = true } else { showChatInfo = true } } label: {
                 CCIconView("i-more-horizontal", size: 19, color: CC.text2)
                     .font(.system(size: 18, weight: .semibold))
                     .foregroundColor(CC.text).frame(width: 32, height: 32)
@@ -161,20 +176,17 @@ struct ChatView: View {
         .frame(height: CC.headH)
         .background(.ultraThinMaterial)
         .overlay(Rectangle().fill(CC.line).frame(height: 0.5), alignment: .bottom)
-        .confirmationDialog("聊天设置", isPresented: $showInfo, titleVisibility: .visible) {
-            if isGroup {
-                Button("群设置") { showGroupSettings = true }
-            } else if let p = directPeerId {
-                Button("查看资料") { nav.push(.profile(p)) }
-            }
-            Button("清空聊天记录", role: .destructive) {
-                Task {
-                    try? await CCAPI.shared.clearConversation(convId)
-                    reload()
-                }
-            }
-            Button("取消", role: .cancel) {}
+    }
+
+    /// 聊天头部头像（网页版 #chatPeer）
+    private var headerAvatar: String? {
+        if isGroup {
+            if let c = engine.conversations.first(where: { $0.convId == convId }) { return c.avatarImage }
+            return nil
         }
+        guard let p = directPeerId else { return nil }
+        return engine.friends.first(where: { $0.id == p })?.avatarImage
+            ?? engine.conversations.first(where: { $0.convId == convId })?.avatarImage
     }
 
     private var directPeerId: String? {
@@ -462,20 +474,37 @@ private struct MessageBubble: View {
                 if row.type == "text" && !row.text.isEmpty {
                     Button("复制") { UIPasteboard.general.string = row.text }
                 }
-                if row.type == "image" {
-                    Button("查看大图") { onTapImage(row.url) }
-                }
-                if ["text", "image"].contains(row.type) && !row.recalled {
+                if ["text", "image", "video"].contains(row.type) && !row.recalled {
                     Button("转发") { onForward() }
+                } else if !row.recalled {
+                    Button("语音不能转发") {}.disabled(true)
                 }
-                if mine && !row.recalled && ["text", "image", "voice"].contains(row.type) {
-                    Button("撤回", role: .destructive) { onRecall() }
+                if mine && !row.recalled {
+                    if canRecall {
+                        Button("撤回", role: .destructive) { onRecall() }
+                    } else {
+                        Button(recallBlockedLabel) {}.disabled(true)
+                    }
                 }
-                Button("删除", role: .destructive) { onDelete() }
             }
             if mine { CCAvatar(url: nil, name: row.fromName, size: 34) }
             if !mine { Spacer(minLength: 40) }
         }
+    }
+
+    /// 网页版 recallWindow()：会员按 recallMs，默认 5 分钟
+    private var recallLimitMs: Int { 5 * 60 * 1000 }
+
+    private var canRecall: Bool {
+        guard mine, !row.recalled, !row.pending else { return false }
+        guard ["text", "image", "voice", "video"].contains(row.type) else { return false }
+        return (Int(Date().timeIntervalSince1970 * 1000) - row.createdAt) <= recallLimitMs
+    }
+
+    private var recallBlockedLabel: String {
+        let age = Int(Date().timeIntervalSince1970 * 1000) - row.createdAt
+        if age > recallLimitMs { return "超过 \(recallLimitMs / 60000) 分钟" }
+        return "不能撤回"
     }
 
     @ViewBuilder private var content: some View {
