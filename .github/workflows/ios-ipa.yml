@@ -92,7 +92,7 @@ jobs:
 
       - name: Resolve Swift packages
         run: |
-          xcodebuild -resolvePackageDependencies -project CCNative.xcodeproj -scheme CCNative
+          xcodebuild -resolvePackageDependencies -project CCNative.xcodeproj -scheme CCNative -derivedDataPath "$RUNNER_TEMP/dd"
 
       - name: Patch WebRTC headers path
         run: |
@@ -104,8 +104,12 @@ jobs:
               cp "$fw/Headers/RTCMacros.h" "$fw/Headers/sdk/objc/base/RTCMacros.h"
               count=$((count+1))
             fi
-          done < <(find "$HOME/Library/Developer/Xcode/DerivedData" -type d -name WebRTC.framework -path '*SourcePackages*')
+          done < <(find "$HOME/Library/Developer/Xcode/DerivedData" "$RUNNER_TEMP" -type d -name WebRTC.framework -path '*SourcePackages*' 2>/dev/null || true)
           echo "patched $count WebRTC.framework"
+          if [ "$count" = "0" ]; then
+            echo "::warning::no WebRTC.framework patched"
+            exit 1
+          fi
 
       - name: Pick a simulator device
         run: |
