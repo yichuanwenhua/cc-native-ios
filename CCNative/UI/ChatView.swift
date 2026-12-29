@@ -260,6 +260,18 @@ struct ChatView: View {
         CallManager.shared.start(with: p)
     }
 
+    /// 点通话记录回拨：按记录来源确定对方（自己发起的取收件人，收到的取发送人）
+    private func callBack(_ m: MsgRow) {
+        let otherId = m.fromId == engine.myId ? (peer?.id ?? directPeerId ?? "") : m.fromId
+        if let friend = engine.friends.first(where: { $0.id == otherId }) {
+            CallManager.shared.start(with: friend)
+        } else if let p = peer {
+            CallManager.shared.start(with: p)
+        } else {
+            engine.toast = "找不到这位好友，无法回拨"
+        }
+    }
+
     private func loadGroup() {
         guard let gid = groupId else { return }
         Task { groupInfo = try? await CCAPI.shared.groupInfo(id: gid) }
@@ -291,6 +303,7 @@ struct ChatView: View {
                                       onOpenTransfer: { openTransferId = m.ref },
                                       onOpenGame: { openGameId = m.ref },
                                       onForward: { forwardRow = m },
+                                      onCallBack: { callBack(m) },
                                       onRecall: { Task { await engine.recall(messageId: m.id, convId: convId); reload() } },
                                       onDelete: { LocalDB.shared.deleteMessage(id: m.id); reload() })
                             .id(m.id)
@@ -529,6 +542,7 @@ private struct MessageBubble: View {
     var onOpenTransfer: () -> Void
     var onOpenGame: () -> Void
     var onForward: () -> Void
+    var onCallBack: () -> Void
     var onRecall: () -> Void
     var onDelete: () -> Void
 
@@ -547,6 +561,9 @@ private struct MessageBubble: View {
                     .font(.system(size: 9)).foregroundColor(CC.text3.opacity(0.8))
             }
             .contextMenu {
+                if row.type == "call" {
+                    Button("语音通话记录") {}.disabled(true)
+                }
                 if row.type == "text" && !row.text.isEmpty {
                     Button("复制") { UIPasteboard.general.string = row.text }
                 }
@@ -583,6 +600,48 @@ private struct MessageBubble: View {
         return "不能撤回"
     }
 
+    /// 语音通话记录卡（网页版 callRecordNode）：未接听/已取消/通话时长，点一下回拨
+    private var callRecordCard: some View {
+        let answered = row.callStatus == "answered"
+        let warn = row.callStatus == "missed" || row.callStatus == "busy"
+        let tint: Color = answered ? CC.green : (warn ? CC.danger : CC.text3)
+        return HStack(spacing: 9) {
+            CCIconView("i-phone", size: 18, color: tint)
+                .frame(width: 34, height: 34)
+                .background(tint.opacity(0.12))
+                .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+            VStack(alignment: .leading, spacing: 2) {
+                Text("语音通话")
+                    .font(.system(size: 14, weight: .semibold)).foregroundColor(CC.text)
+                Text(callRecordText)
+                    .font(.system(size: 11.5)).foregroundColor(CC.text3).lineLimit(1)
+            }
+            Spacer(minLength: 8)
+            Text(answered ? "再拨" : "回拨")
+                .font(.system(size: 11.5, weight: .medium)).foregroundColor(tint)
+                .padding(.horizontal, 10).frame(height: 26)
+                .background(tint.opacity(0.1))
+                .clipShape(Capsule())
+        }
+        .padding(.horizontal, 10).frame(width: 250, height: 62)
+        .background(CC.card)
+        .clipShape(RoundedRectangle(cornerRadius: 11, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 11, style: .continuous)
+            .stroke(CC.line, lineWidth: 0.6))
+    }
+
+    /// 网页版 callStatusText：按「我打的 / 我收到的」区分措辞
+    private var callRecordText: String {
+        switch row.callStatus {
+        case "answered": return "通话时长 " + fmtCallDur(row.callDur)
+        case "canceled": return mine ? "已取消" : "对方已取消"
+        case "rejected": return mine ? "对方已拒绝" : "已拒绝"
+        case "busy": return "对方忙线未接听"
+        case "hangup": return mine ? "对方已挂断" : "已挂断"
+        default: return mine ? "对方未接听" : "未接听，点击回拨"
+        }
+    }
+
     @ViewBuilder private var content: some View {
         if row.recalled {
             Text((mine ? "你" : row.fromName) + " 撤回了一条消息")
@@ -600,6 +659,7 @@ private struct MessageBubble: View {
                             .font(.system(size: 13))
                     }
                     .padding(.horizontal, 12).padding(.vertical, 9)
+                    .frame(width: min(210, 78 + CGFloat(max(1, min(60, row.dur))) * 2.8), alignment: .leading)
                     .background(mine ? CC.bubbleMe : CC.bubbleOther)
                     .foregroundColor(mine ? CC.bubbleMeText : CC.text)
                     .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
@@ -619,6 +679,9 @@ private struct MessageBubble: View {
                     card("小游戏", icon: "i-gamepad", color: Color(hex: 0x10A860), note: row.text)
                 }
                 .buttonStyle(.plain)
+            case "call":
+                Button { onCallBack() } label: { callRecordCard }
+                    .buttonStyle(.plain)
             case "system":
                 Text(row.text).font(.system(size: 11)).foregroundColor(CC.text3)
                     .frame(maxWidth: 260)

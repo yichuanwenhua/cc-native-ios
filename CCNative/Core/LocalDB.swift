@@ -38,6 +38,9 @@ struct MsgRow: Identifiable, Hashable {
     var pending: Bool
     /// 红包 id / 转账 id / 游戏 id 等附属引用
     var ref: String = ""
+    /// 通话记录消息：answered/canceled/rejected/busy/hangup/missed + 通话秒数
+    var callStatus: String = ""
+    var callDur: Int = 0
 }
 
 /// 本地库：会话、消息、好友、键值元数据都落在 App 沙盒里的 cc.sqlite。
@@ -75,10 +78,13 @@ final class LocalDB {
             CREATE TABLE IF NOT EXISTS msg(
               id TEXT PRIMARY KEY, convId TEXT, fromId TEXT, fromName TEXT, type TEXT, text TEXT,
               url TEXT, localPath TEXT, createdAt INTEGER DEFAULT 0, dur INTEGER DEFAULT 0,
-              recalled INTEGER DEFAULT 0, pending INTEGER DEFAULT 0, ref TEXT);
+              recalled INTEGER DEFAULT 0, pending INTEGER DEFAULT 0, ref TEXT,
+              callStatus TEXT DEFAULT '', callDur INTEGER DEFAULT 0);
             """)
             // 老库补列（红包/转账/游戏等消息的引用 id）
             exec("ALTER TABLE msg ADD COLUMN ref TEXT DEFAULT '';")
+            exec("ALTER TABLE msg ADD COLUMN callStatus TEXT DEFAULT '';")
+            exec("ALTER TABLE msg ADD COLUMN callDur INTEGER DEFAULT 0;")
             exec("CREATE INDEX IF NOT EXISTS idx_msg_conv ON msg(convId, createdAt);")
             exec("""
             CREATE TABLE IF NOT EXISTS friend(
@@ -300,12 +306,13 @@ final class LocalDB {
     private func insertMessage(_ m: CCMessage, localPath: String, pending: Bool) {
         var stmt: OpaquePointer?
         let sql = """
-        INSERT INTO msg(id,convId,fromId,fromName,type,text,url,localPath,createdAt,dur,recalled,pending,ref)
-        VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)
+        INSERT INTO msg(id,convId,fromId,fromName,type,text,url,localPath,createdAt,dur,recalled,pending,ref,callStatus,callDur)
+        VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
         ON CONFLICT(id) DO UPDATE SET
           text=excluded.text, url=excluded.url,
           localPath=CASE WHEN excluded.localPath <> '' THEN excluded.localPath ELSE msg.localPath END,
-          recalled=excluded.recalled, pending=excluded.pending, ref=excluded.ref
+          recalled=excluded.recalled, pending=excluded.pending, ref=excluded.ref,
+          callStatus=excluded.callStatus, callDur=excluded.callDur
         """
         guard sqlite3_prepare_v2(db, sql, -1, &stmt, nil) == SQLITE_OK else { return }
         defer { sqlite3_finalize(stmt) }
@@ -322,6 +329,8 @@ final class LocalDB {
         sqlite3_bind_int(stmt, 11, ((m.recalled ?? false) ? 1 : 0))
         sqlite3_bind_int(stmt, 12, (pending ? 1 : 0))
         bindText(stmt, 13, m.packetId ?? m.transferId ?? m.gameId ?? "")
+        bindText(stmt, 14, m.callStatus ?? "")
+        sqlite3_bind_int(stmt, 15, Int32(m.callDur ?? 0))
         sqlite3_step(stmt)
     }
 
@@ -330,8 +339,8 @@ final class LocalDB {
             var out: [MsgRow] = []
             var stmt: OpaquePointer?
             let sql = before == nil
-                ? "SELECT id,convId,fromId,fromName,type,text,url,localPath,createdAt,dur,recalled,pending,ref FROM msg WHERE convId=? ORDER BY createdAt DESC, id DESC LIMIT ?"
-                : "SELECT id,convId,fromId,fromName,type,text,url,localPath,createdAt,dur,recalled,pending,ref FROM msg WHERE convId=? AND createdAt<? ORDER BY createdAt DESC, id DESC LIMIT ?"
+                ? "SELECT id,convId,fromId,fromName,type,text,url,localPath,createdAt,dur,recalled,pending,ref,callStatus,callDur FROM msg WHERE convId=? ORDER BY createdAt DESC, id DESC LIMIT ?"
+                : "SELECT id,convId,fromId,fromName,type,text,url,localPath,createdAt,dur,recalled,pending,ref,callStatus,callDur FROM msg WHERE convId=? AND createdAt<? ORDER BY createdAt DESC, id DESC LIMIT ?"
             guard sqlite3_prepare_v2(db, sql, -1, &stmt, nil) == SQLITE_OK else { return [] }
             defer { sqlite3_finalize(stmt) }
             bindText(stmt, 1, convId)
@@ -347,7 +356,8 @@ final class LocalDB {
                     text: str(5), url: str(6), localPath: str(7),
                     createdAt: Int(sqlite3_column_int64(stmt, 8)), dur: Int(sqlite3_column_int(stmt, 9)),
                     recalled: sqlite3_column_int(stmt, 10) == 1, pending: sqlite3_column_int(stmt, 11) == 1,
-                    ref: str(12)
+                    ref: str(12), callStatus: str(13),
+                    callDur: Int(sqlite3_column_int(stmt, 14))
                 ))
             }
             return Array(out.reversed())

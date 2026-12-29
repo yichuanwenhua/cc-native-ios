@@ -205,6 +205,7 @@ private struct SessionRow: View {
         case "packet", "redpacket": return "[红包]"
         case "transfer": return "[转账]"
         case "game": return "[小游戏]"
+        case "call": return row.lastText.isEmpty ? "[语音通话]" : row.lastText
         default: return row.lastText
         }
     }

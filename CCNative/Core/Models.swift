@@ -59,6 +59,9 @@ struct CCMessage: Codable, Identifiable, Hashable {
     var recalled: Bool?
     var mentions: [String]?
     var giftStatus: String?
+    var callStatus: String?
+    var callDur: Int?
+    var callFrom: String?
     var extra: CCAny?
 
     var isMine: Bool { false } // 占位，渲染层用会话里的自己 id 判断
@@ -80,6 +83,9 @@ struct CCMessage: Codable, Identifiable, Hashable {
         case "packet", "redpacket": return "[红包]"
         case "transfer": return "[转账]"
         case "gift": return "[会员卡]"
+        case "call":
+            if callStatus == "answered" { return "[语音通话] 通话 \(fmtCallDur(callDur ?? 0))" }
+            return "[语音通话] " + (callStatus == "missed" ? "未接听" : "已结束")
         case "system": return text ?? ""
         default: return text?.isEmpty == false ? text! : "[消息]"
         }
@@ -245,4 +251,12 @@ struct CCLoginResult: Codable {
 
 struct CCOKResult: Codable {
     var ok: Bool
+}
+
+
+/// 通话时长（网页版 fmtCallDur）
+func fmtCallDur(_ sec: Int) -> String {
+    if sec < 60 { return "\(sec) 秒" }
+    let m = sec / 60, s = sec % 60
+    return s == 0 ? "\(m) 分" : "\(m) 分 \(s) 秒"
 }
