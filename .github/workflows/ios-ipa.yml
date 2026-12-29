@@ -29,6 +29,22 @@ jobs:
         run: |
           xcodebuild -resolvePackageDependencies -project CCNative.xcodeproj -scheme CCNative
 
+      # stasel/WebRTC 的框架头文件里写的是 #import "sdk/objc/base/RTCMacros.h"，
+      # 但发布包里 RTCMacros.h 是平铺在 Headers 根目录的，模块编译会找不到。
+      # 这里在解析出来的 xcframework 里补一份期望路径，别的都不用改。
+      - name: Patch WebRTC headers path
+        run: |
+          set -euo pipefail
+          count=0
+          while IFS= read -r fw; do
+            mkdir -p "$fw/Headers/sdk/objc/base"
+            if [ -f "$fw/Headers/RTCMacros.h" ]; then
+              cp "$fw/Headers/RTCMacros.h" "$fw/Headers/sdk/objc/base/RTCMacros.h"
+              count=$((count+1))
+            fi
+          done < <(find "$HOME/Library/Developer/Xcode/DerivedData" -type d -name WebRTC.framework -path '*SourcePackages*')
+          echo "patched $count WebRTC.framework"
+
       - name: Build unsigned app
         run: |
           set -euo pipefail
