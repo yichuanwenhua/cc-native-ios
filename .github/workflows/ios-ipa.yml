@@ -159,7 +159,13 @@ jobs:
             xcrun simctl terminate "$UDID" cn.yccmhq.cc 2>/dev/null || true
             xcrun simctl launch "$UDID" cn.yccmhq.cc -ccSim 1 -ccRoute "$route" >/dev/null
             sleep "$wait"
-            timeout 40 xcrun simctl io "$UDID" screenshot "shots/$name.png" >/dev/null 2>&1 || echo "shot $name 失败"
+            if ! timeout 40 xcrun simctl io "$UDID" screenshot "shots/$name.png" 2>"shots/$name.err"; then
+            echo "shot $name 直连失败: $(tail -2 "shots/$name.err" | tr '\n' ' ')"
+            if ! timeout 40 xcrun simctl io booted screenshot "shots/$name.png" 2>>"shots/$name.err"; then
+              echo "shot $name booted 兜底也失败: $(tail -2 "shots/$name.err" | tr '\n' ' ')"
+            fi
+          fi
+          rm -f "shots/$name.err"
             echo "shot $name"
           }
           capture "" "01-消息列表"
