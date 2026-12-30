@@ -119,6 +119,25 @@ enum CCSimDemo {
         ], 26)
     }
 
+    // MARK: - 搜索聊天记录
+
+    static func searchHits(_ q: String) -> [CCSearchMsgHit] {
+        [
+            CCSearchMsgHit(id: "s1", convId: "d:u101:u102", from: "u102", fromName: "妈妈",
+                           type: "text", text: "周末回来吗？我炖了排骨，你爸买的豆子也不错",
+                           createdAt: now - 3 * 60 * 1000, title: "妈妈"),
+            CCSearchMsgHit(id: "s2", convId: "g:g200", from: "u103", fromName: "陈亦然",
+                           type: "text", text: "周末的评审我这边可以先出个草稿，周日晚上发群里",
+                           createdAt: now - 47 * 60 * 1000, title: "产品小组"),
+            CCSearchMsgHit(id: "s3", convId: "d:u101:u105", from: "u105", fromName: "嘉嘉",
+                           type: "text", text: "周末要不要一起去西街那家书店，听说换了暖光",
+                           createdAt: now - 5 * 3600 * 1000, title: "嘉嘉"),
+            CCSearchMsgHit(id: "s4", convId: "d:u101:u103", from: "u101", fromName: "林知夏",
+                           type: "text", text: "周末我整理一下原生端的聊天页，下周一同步进度",
+                           createdAt: now - 26 * 3600 * 1000, title: "陈亦然"),
+        ]
+    }
+
     // MARK: - 钱包
 
     static func wallet() -> (Double, [CCWalletTxn]) {

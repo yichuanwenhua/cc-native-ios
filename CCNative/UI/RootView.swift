@@ -174,6 +174,7 @@ extension RootView {
         case "edit": nav.push(.editProfile)
         case "newfriends": nav.push(.newFriends)
         case "addfriend": nav.push(.addFriend)
+        case "search": nav.push(.msgSearch)
         default: nav.tab = .chat
         }
     }

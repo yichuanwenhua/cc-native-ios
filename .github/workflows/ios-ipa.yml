@@ -195,6 +195,11 @@ jobs:
           capture "scan" "16-扫一扫" 6
           capture "square" "17-同频聊天" 3
           capture "about" "18-关于" 3
+          capture "search" "19-搜索聊天记录" 6
+          capture "newfriends" "20-新的朋友" 3
+          capture "addfriend" "21-添加好友" 3
+          capture "edit" "22-编辑资料" 3
+          capture "cards" "23-我的会员卡" 3
           ls -l shots
 
       - uses: actions/upload-artifact@v4

@@ -717,62 +717,176 @@ struct SearchMessagesPage: View {
     @State private var q = ""
     @State private var hits: [CCSearchMsgHit] = []
     @State private var busy = false
+    @State private var task: Task<Void, Never>? = nil
+
+    private var keyword: String { q.trimmingCharacters(in: .whitespacesAndNewlines) }
+
+    /// 与网页版 renderSearchResults 一致：先列好友，再列聊天记录（带条数）
+    private var friendHits: [CCUser] {
+        guard !keyword.isEmpty else { return [] }
+        let k = keyword.lowercased()
+        return engine.friends.filter {
+            $0.displayName.lowercased().contains(k) || ($0.account ?? "").lowercased().contains(k)
+        }
+    }
 
     var body: some View {
         VStack(spacing: 0) {
             CCPageHeader(title: "搜索聊天记录", onBack: onBack)
-            HStack(spacing: 8) {
-                CCIconView("i-search", size: 16, color: CC.text3)
-                TextField("输入关键词", text: $q)
-                    .textFieldStyle(.plain).font(.system(size: 15))
-                    .onSubmit { search() }
-                if busy { ProgressView().scaleEffect(0.7) }
-            }
-            .padding(.horizontal, 12).frame(height: 42)
-            .background(CC.inputBg)
-            .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
-            .padding(12)
-
+            searchBar
             ScrollView {
                 LazyVStack(spacing: 0) {
-                    ForEach(hits) { h in
-                        Button {
-                            if let c = h.convId {
-                                nav.select(c)
-                            }
-                        } label: {
-                            VStack(alignment: .leading, spacing: 3) {
-                                HStack {
-                                    Text(h.fromName ?? "消息").font(.system(size: 14, weight: .medium))
-                                        .foregroundColor(CC.text)
-                                    Spacer()
-                                    if let at = h.createdAt { Text(CCTime.short(at)).font(.system(size: 11)).foregroundColor(CC.text3) }
+                    if keyword.isEmpty {
+                        Text("搜索好友昵称 / CC 号\n也可以输入关键词，查找聊天记录")
+                            .font(.system(size: 13)).foregroundColor(CC.text3)
+                            .multilineTextAlignment(.center)
+                            .frame(maxWidth: .infinity)
+                            .padding(.top, 46)
+                    } else {
+                        if !friendHits.isEmpty {
+                            sectionHead("好友")
+                            ForEach(friendHits) { f in
+                                Button { nav.push(.profile(f.id)) } label: {
+                                    HStack(spacing: 12) {
+                                        CCAvatar(url: f.avatarImage, name: f.displayName, size: 42)
+                                        VStack(alignment: .leading, spacing: 3) {
+                                            HStack(spacing: 5) {
+                                                hlText(f.displayName, keyword)
+                                                    .font(.system(size: 15.5, weight: .medium))
+                                                if f.official { CCOfficialTag() }
+                                            }
+                                            Text("CC号：" + (f.account ?? "—"))
+                                                .font(.system(size: 12)).foregroundColor(CC.text3)
+                                        }
+                                        Spacer()
+                                    }
+                                    .padding(.horizontal, 14).padding(.vertical, 9)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
                                 }
-                                Text(h.text ?? "[非文本]").font(.system(size: 13)).foregroundColor(CC.text2)
-                                    .lineLimit(2)
+                                .buttonStyle(CCRowButtonStyle())
+                                CCDivider().padding(.leading, 68)
                             }
-                            .padding(.horizontal, 14).padding(.vertical, 10)
-                            .frame(maxWidth: .infinity, alignment: .leading)
                         }
-                        .buttonStyle(CCRowButtonStyle())
-                        CCDivider()
-                    }
-                    if hits.isEmpty && !q.isEmpty && !busy {
-                        Text("没有找到相关聊天记录").font(.system(size: 13)).foregroundColor(CC.text3).padding(.top, 30)
+                        sectionHead("聊天记录" + (hits.isEmpty ? "" : "（\(hits.count)）"))
+                        if busy {
+                            HStack(spacing: 8) {
+                                ProgressView().scaleEffect(0.7)
+                                Text("正在搜索聊天记录…").font(.system(size: 13)).foregroundColor(CC.text3)
+                            }
+                            .frame(maxWidth: .infinity).padding(.vertical, 26)
+                        } else if hits.isEmpty {
+                            Text(friendHits.isEmpty
+                                 ? "没有找到「" + keyword + "」相关的好友或聊天记录"
+                                 : "聊天记录里没有匹配内容")
+                                .font(.system(size: 13)).foregroundColor(CC.text3)
+                                .frame(maxWidth: .infinity).padding(.top, 26)
+                        } else {
+                            ForEach(hits) { h in
+                                Button {
+                                    if let c = h.convId { nav.select(c) }
+                                } label: {
+                                    HStack(alignment: .top, spacing: 12) {
+                                        CCAvatar(url: nil, name: h.title ?? h.fromName ?? "会话", size: 40)
+                                        VStack(alignment: .leading, spacing: 4) {
+                                            HStack {
+                                                Text(h.title ?? h.fromName ?? "会话")
+                                                    .font(.system(size: 14.5, weight: .medium))
+                                                    .foregroundColor(CC.text)
+                                                Spacer()
+                                                if let at = h.createdAt {
+                                                    Text(CCTime.short(at))
+                                                        .font(.system(size: 11)).foregroundColor(CC.text3)
+                                                }
+                                            }
+                                            hlText(h.text ?? "[非文本消息]", keyword)
+                                                .font(.system(size: 13)).foregroundColor(CC.text2)
+                                                .lineLimit(2)
+                                                .multilineTextAlignment(.leading)
+                                        }
+                                    }
+                                    .padding(.horizontal, 14).padding(.vertical, 9)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                }
+                                .buttonStyle(CCRowButtonStyle())
+                                CCDivider().padding(.leading, 68)
+                            }
+                        }
                     }
                 }
             }
         }
         .background(CC.bg)
+        .onAppear {
+            #if targetEnvironment(simulator)
+            if q.isEmpty, !CCSimSeed.searchQuery.isEmpty {
+                q = CCSimSeed.searchQuery
+                run(immediate: true)
+            }
+            #endif
+        }
+        .onChange(of: q) { _ in run(immediate: false) }
     }
 
-    private func search() {
-        let text = q.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !text.isEmpty else { return }
+    private var searchBar: some View {
+        HStack(spacing: 8) {
+            CCIconView("i-search", size: 16, color: CC.text3)
+            TextField("输入关键词", text: $q)
+                .textFieldStyle(.plain).font(.system(size: 15))
+                .onSubmit { run(immediate: true) }
+            if !q.isEmpty {
+                Button { q = "" } label: {
+                    CCIconView("i-x", size: 15, color: CC.text3)
+                }
+            }
+        }
+        .padding(.horizontal, 12).frame(height: 42)
+        .background(CC.inputBg)
+        .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+        .padding(12)
+    }
+
+    private func sectionHead(_ t: String) -> some View {
+        Text(t)
+            .font(.system(size: 12, weight: .medium)).foregroundColor(CC.text3)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 14).padding(.top, 10).padding(.bottom, 6)
+    }
+
+    /// 关键词高亮：与网页版 hlText 一致的绿色标亮
+    private func hlText(_ text: String, _ q: String) -> Text {
+        guard !q.isEmpty else { return Text(text) }
+        var parts: [Text] = []
+        var rest = text[...]
+        while let r = rest.range(of: q, options: .caseInsensitive) {
+            parts.append(Text(String(rest[rest.startIndex..<r.lowerBound])))
+            parts.append(Text(String(rest[r])).foregroundColor(CC.green))
+            rest = rest[r.upperBound...]
+        }
+        parts.append(Text(String(rest)))
+        return parts.reduce(Text(""), +)
+    }
+
+    private func run(immediate: Bool) {
+        task?.cancel()
+        let k = keyword
+        guard !k.isEmpty else { hits = []; busy = false; return }
         busy = true
-        Task {
-            do { hits = try await CCAPI.shared.searchMessages(q: text) }
-            catch { engine.toast = error.localizedDescription }
+        task = Task {
+            if !immediate { try? await Task.sleep(nanoseconds: 240_000_000) }
+            if Task.isCancelled { return }
+            #if targetEnvironment(simulator)
+            if CCSimSeed.enabled {
+                let demo = CCSimDemo.searchHits(k)
+                if !Task.isCancelled { hits = demo; busy = false }
+                return
+            }
+            #endif
+            do {
+                let r = try await CCAPI.shared.searchMessages(q: k)
+                if !Task.isCancelled { hits = r }
+            } catch {
+                if !Task.isCancelled { hits = []; engine.toast = error.localizedDescription }
+            }
             busy = false
         }
     }

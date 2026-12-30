@@ -17,6 +17,9 @@ enum CCSimSeed {
         return ""
     }
 
+    /// 截图「搜索聊天记录」时预填的关键词
+    static var searchQuery: String { route == "search" ? "周末" : "" }
+
     private static let meId = "u101"
     private static let officialId = "u10000"
     private static let flag = "cc.sim.seeded.v4"
