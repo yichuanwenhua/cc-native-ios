@@ -658,63 +658,113 @@ struct VipCenterPage: View {
     }
 }
 
-// MARK: - 钱包
+// MARK: - 钱包（对齐网页版 .w2）
 
 @MainActor
 struct WalletPage: View {
     @EnvironmentObject private var engine: SyncEngine
+    @EnvironmentObject private var nav: CCNav
     var onBack: () -> Void
     @State private var balance: Double = 0
     @State private var txns: [CCWalletTxn] = []
     @State private var loading = true
+    @State private var filter = "all"
+    @State private var showHelp = false
+
+    private var income: Double {
+        txns.reduce(0) { $0 + ((($1.amount ?? 0) > 0) ? ($1.amount ?? 0) : 0) }
+    }
+    private var spend: Double {
+        txns.reduce(0) { $0 - ((($1.amount ?? 0) < 0) ? ($1.amount ?? 0) : 0) }
+    }
+    private var shown: [CCWalletTxn] {
+        txns.filter {
+            let a = $0.amount ?? 0
+            return filter == "all" ? true : (filter == "in" ? a > 0 : a < 0)
+        }
+    }
+
+    private func money(_ cents: Double) -> String { String(format: "%.2f", cents / 100) }
+
+    private func monthKey(_ at: Int?) -> String {
+        guard let at, at > 0 else { return "" }
+        let d = Date(timeIntervalSince1970: TimeInterval(at) / 1000)
+        let f = DateFormatter(); f.locale = Locale(identifier: "zh_CN"); f.dateFormat = "yyyy-MM"
+        return f.string(from: d)
+    }
+    private func monthLabel(_ at: Int?) -> String {
+        guard let at, at > 0 else { return "" }
+        let d = Date(timeIntervalSince1970: TimeInterval(at) / 1000)
+        let f = DateFormatter(); f.locale = Locale(identifier: "zh_CN"); f.dateFormat = "yyyy年M月"
+        return f.string(from: d)
+    }
+
+    private struct WalletMonth: Identifiable {
+        var id: String
+        var label: String
+        var items: [CCWalletTxn] = []
+        var income: Double = 0
+        var spend: Double = 0
+    }
+
+    private var monthGroups: [WalletMonth] {
+        var out: [WalletMonth] = []
+        for t in shown {
+            let k = monthKey(t.at)
+            if out.last?.id != k {
+                out.append(WalletMonth(id: k, label: monthLabel(t.at)))
+            }
+            let i = out.count - 1
+            out[i].items.append(t)
+            let a = t.amount ?? 0
+            if a > 0 { out[i].income += a } else { out[i].spend -= a }
+        }
+        return out
+    }
 
     var body: some View {
         VStack(spacing: 0) {
             CCPageHeader(title: "钱包", onBack: onBack)
             ScrollView {
-                VStack(spacing: 14) {
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text("零钱余额").font(.system(size: 12)).foregroundColor(CC.text3)
-                        Text(String(format: "¥%.2f", balance / 100))
-                            .font(.system(size: 30, weight: .semibold)).foregroundColor(CC.text)
-                        Text("零钱由平台统一充值，不支持自行充值")
-                            .font(.system(size: 11)).foregroundColor(CC.text3)
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(16).ccCard().padding(.horizontal, 12)
-
-                    CCGroup(title: "交易明细") {
-                        if txns.isEmpty {
-                            Text(loading ? "加载中…" : "暂无交易记录")
-                                .font(.system(size: 13)).foregroundColor(CC.text3)
-                                .frame(maxWidth: .infinity).padding(.vertical, 24)
-                        }
-                        ForEach(txns) { t in
-                            HStack(spacing: 12) {
-                                CCIconView(t.isIncome ? "i-download" : "i-send-horizontal", size: 18, color: t.isIncome ? CC.green : CC.text3)
-                                    .font(.system(size: 20))
-                                    .foregroundColor(t.isIncome ? CC.green : CC.danger)
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text(t.note ?? (t.isIncome ? "收入" : "支出"))
-                                        .font(.system(size: 14)).foregroundColor(CC.text).lineLimit(1)
-                                    if let at = t.at {
-                                        Text(CCTime.full(at)).font(.system(size: 11)).foregroundColor(CC.text3)
-                                    }
+                VStack(spacing: 12) {
+                    hero
+                    acts
+                    head
+                    if monthGroups.isEmpty {
+                        Text(loading ? "加载中…" : (filter == "all" ? "还没有零钱明细，领到体验金或收到红包后会显示在这里" : "这个分类下暂时没有记录"))
+                            .font(.system(size: 13)).foregroundColor(CC.text3)
+                            .frame(maxWidth: .infinity).padding(.vertical, 30)
+                    } else {
+                        ForEach(monthGroups) { g in
+                            VStack(spacing: 0) {
+                                HStack(spacing: 8) {
+                                    Text(g.label).font(.system(size: 11.5, weight: .semibold)).foregroundColor(CC.text3)
+                                    Rectangle().fill(CC.line).frame(height: 1)
+                                    Text([g.income > 0 ? "收 +\(money(g.income))" : "",
+                                          g.spend > 0 ? "支 -\(money(g.spend))" : ""]
+                                        .filter { !$0.isEmpty }.joined(separator: " · "))
+                                        .font(.system(size: 10.5)).foregroundColor(CC.text3)
                                 }
-                                Spacer()
-                                Text(String(format: "%@%.2f", t.isIncome ? "+" : "-", abs(t.amount ?? 0) / 100))
-                                    .font(.system(size: 15, weight: .medium))
-                                    .foregroundColor(t.isIncome ? CC.green : CC.text)
+                                .padding(.horizontal, 6).padding(.bottom, 6)
+                                ForEach(g.items) { t in row(t) }
                             }
-                            .padding(.horizontal, 14).padding(.vertical, 10)
-                            CCDivider()
+                            .padding(.bottom, 4)
                         }
                     }
+                    Text("零钱明细仅保留最近 200 条；如对金额有疑问，可通过官方账号「CC 官方团队」核实。")
+                        .font(.system(size: 11)).foregroundColor(CC.text3)
+                        .multilineTextAlignment(.center)
+                        .padding(.horizontal, 18).padding(.bottom, 22)
                 }
-                .padding(.vertical, 12)
+                .padding(.vertical, 10).padding(.horizontal, 12)
             }
         }
         .background(CC.bg)
+        .alert("零钱怎么来", isPresented: $showHelp) {
+            Button("知道了", role: .cancel) {}
+        } message: {
+            Text("零钱由平台在后台统一充值，用户端不提供自助充值。可用于发红包、转账与开通会员。")
+        }
         .task {
             #if targetEnvironment(simulator)
             if CCSimDemo.on {
@@ -732,6 +782,141 @@ struct WalletPage: View {
             } catch { engine.toast = error.localizedDescription }
             loading = false
         }
+    }
+
+    // 黑金零钱卡（网页版 .w2-hero：深色径向渐变 + 金色描边 + 右上光晕）
+    private var hero: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 6) {
+                CCIconView("i-wallet", size: 15, color: .white.opacity(0.62))
+                Text("零钱余额").font(.system(size: 11.5)).foregroundColor(.white.opacity(0.62))
+                Spacer()
+                Button { showHelp = true } label: {
+                    CCIconView("i-info", size: 15, color: .white.opacity(0.5))
+                }
+                .buttonStyle(.plain)
+            }
+            HStack(alignment: .firstTextBaseline, spacing: 3) {
+                Text("¥").font(.system(size: 17, weight: .semibold)).foregroundColor(.white.opacity(0.72))
+                Text(money(balance)).font(.system(size: 33, weight: .bold)).foregroundColor(.white)
+            }
+            .padding(.top, 9)
+            Text("由平台统一充值 · 可用于红包、转账与会员")
+                .font(.system(size: 11.5)).foregroundColor(.white.opacity(0.44)).padding(.top, 5)
+            HStack(spacing: 14) {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("累计收入").font(.system(size: 10.5)).foregroundColor(.white.opacity(0.42))
+                    Text("+\(money(income))").font(.system(size: 13.5, weight: .semibold))
+                        .foregroundColor(Color(hexInt: 0x7EE2A8))
+                }
+                Rectangle().fill(.white.opacity(0.1)).frame(width: 1, height: 22)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("累计支出").font(.system(size: 10.5)).foregroundColor(.white.opacity(0.42))
+                    Text("-\(money(spend))").font(.system(size: 13.5, weight: .semibold))
+                        .foregroundColor(.white.opacity(0.82))
+                }
+                Spacer()
+            }
+            .padding(.top, 13)
+            .overlay(alignment: .top) {
+                Rectangle().fill(.white.opacity(0.09)).frame(height: 1).offset(y: -1)
+            }
+        }
+        .padding(.init(top: 16, leading: 18, bottom: 14, trailing: 18))
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(
+            ZStack {
+                LinearGradient(colors: [Color(hexInt: 0x2D2A24), Color(hexInt: 0x18191A), Color(hexInt: 0x0D0E10)],
+                               startPoint: .topLeading, endPoint: .bottom)
+                Circle().fill(Color(hexInt: 0xE6A33C).opacity(0.16))
+                    .frame(width: 220, height: 220)
+                    .blur(radius: 46)
+                    .offset(x: 110, y: -90)
+            }
+            .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 20, style: .continuous)
+                .stroke(LinearGradient(colors: [Color(hexInt: 0xF6D38A).opacity(0.7),
+                                                Color(hexInt: 0xF6D38A).opacity(0.08),
+                                                Color(hexInt: 0xE6A33C).opacity(0.45)],
+                                       startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: 1)
+        )
+        .shadow(color: .black.opacity(0.18), radius: 12, y: 8)
+    }
+
+    private var acts: some View {
+        HStack(spacing: 8) {
+            Button {
+                engine.toast = "在聊天里选好友就能发红包"
+            } label: {
+                HStack(spacing: 5) {
+                    CCIconView("i-hongbao", size: 16, color: .white)
+                    Text("发红包").font(.system(size: 13.5, weight: .medium)).foregroundColor(.white)
+                }
+                .frame(maxWidth: .infinity).frame(height: 40)
+                .background(CC.green)
+                .clipShape(RoundedRectangle(cornerRadius: 11, style: .continuous))
+            }
+            .buttonStyle(.plain)
+            Button { showHelp = true } label: {
+                HStack(spacing: 5) {
+                    CCIconView("i-plus", size: 16, color: CC.text2)
+                    Text("如何充值").font(.system(size: 13.5, weight: .medium)).foregroundColor(CC.text2)
+                }
+                .frame(maxWidth: .infinity).frame(height: 40)
+                .background(CC.card)
+                .clipShape(RoundedRectangle(cornerRadius: 11, style: .continuous))
+            }
+            .buttonStyle(.plain)
+        }
+    }
+
+    private var head: some View {
+        HStack {
+            Text("零钱明细").font(.system(size: 15, weight: .semibold)).foregroundColor(CC.text)
+            Spacer()
+            HStack(spacing: 4) {
+                ForEach(["all", "in", "out"], id: \.self) { k in
+                    Button { filter = k } label: {
+                        Text(k == "all" ? "全部" : (k == "in" ? "收入" : "支出"))
+                            .font(.system(size: 12, weight: filter == k ? .semibold : .regular))
+                            .foregroundColor(filter == k ? CC.green : CC.text3)
+                            .padding(.horizontal, 9).frame(height: 24)
+                            .background(filter == k ? CC.green.opacity(0.12) : Color.clear)
+                            .clipShape(Capsule())
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+        }
+        .padding(.top, 2)
+    }
+
+    private func row(_ t: CCWalletTxn) -> some View {
+        let out = (t.amount ?? 0) < 0
+        let kind = t.kind ?? ""
+        let icon = kind == "topup" ? "i-plus"
+            : kind == "deduct" ? "i-minus"
+            : kind == "send" ? "i-hongbao"
+            : kind == "refund" ? "i-refresh-cw" : "i-wallet"
+        return HStack(spacing: 11) {
+            CCIconView(icon, size: 17, color: out ? CC.text3 : CC.green)
+                .frame(width: 32, height: 32)
+                .background((out ? CC.text3 : CC.green).opacity(0.1))
+                .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+            VStack(alignment: .leading, spacing: 2) {
+                Text(t.note ?? "零钱变动").font(.system(size: 14)).foregroundColor(CC.text).lineLimit(1)
+                if let at = t.at { Text(CCTime.short(at)).font(.system(size: 11)).foregroundColor(CC.text3) }
+            }
+            Spacer(minLength: 6)
+            Text((out ? "-" : "+") + money(abs(t.amount ?? 0)))
+                .font(.system(size: 14, weight: .semibold))
+                .foregroundColor(out ? CC.text : CC.green)
+        }
+        .padding(.horizontal, 10).padding(.vertical, 10)
+        .background(CC.card)
+        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
     }
 }
 
