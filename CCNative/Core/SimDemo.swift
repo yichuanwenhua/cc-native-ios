@@ -134,19 +134,19 @@ enum CCSimDemo {
     }
 
     static func friendRequests() -> CCFriendRequestsResp {
-        CCFriendRequestsResp(
+        let a = CCUser(id: "u107", account: "88881234", nickname: "许一诺", avatar: 10)
+        let b = CCUser(id: "u108", account: "88885678", nickname: "林岸", avatar: 11)
+        let c = CCUser(id: "u109", account: "88889999", nickname: "苏晚", avatar: 12)
+        return CCFriendRequestsResp(
             incoming: [
-                CCFriendRequestRow(id: "r1", user: CCUser(id: "u107", account: "88881234", nickname: "许一诺",
-                                                          avatar: 10, avatarImage: nil, official: nil),
-                                   note: "西街书店的许一诺，想加个好友", status: "pending", at: now - 40 * 60 * 1000),
-                CCFriendRequestRow(id: "r2", user: CCUser(id: "u108", account: "88885678", nickname: "林岸",
-                                                          avatar: 11, avatarImage: nil, official: nil),
-                                   note: "通过名片添加", status: "pending", at: now - 5 * 3600 * 1000),
+                CCFriendRequestRow(id: "r1", note: "西街书店的许一诺，想加个好友", at: now - 40 * 60 * 1000,
+                                   status: "pending", user: a),
+                CCFriendRequestRow(id: "r2", note: "通过名片添加", at: now - 5 * 3600 * 1000,
+                                   status: "pending", user: b),
             ],
             outgoing: [
-                CCFriendRequestRow(id: "r3", user: CCUser(id: "u109", account: "88889999", nickname: "苏晚",
-                                                          avatar: 12, avatarImage: nil, official: nil),
-                                   note: "想聊聊本地生活合作", status: "pending", at: now - 22 * 3600 * 1000),
+                CCFriendRequestRow(id: "r3", note: "想聊聊本地生活合作", at: now - 22 * 3600 * 1000,
+                                   status: "pending", user: c),
             ])
     }
 
