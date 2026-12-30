@@ -229,6 +229,7 @@ struct SessionListView: View {
     }
 
     private func friendHitRow(_ u: CCSearchUser) -> some View {
+        VStack(spacing: 0) {
         Button { nav.push(.profile(u.id)) } label: {
             HStack(spacing: 12) {
                 CCAvatar(url: u.avatarImage, name: u.nickname ?? u.account ?? "用户", size: 44)
@@ -248,9 +249,11 @@ struct SessionListView: View {
         }
         .buttonStyle(CCRowButtonStyle())
         CCDivider(inset: 70)
+        }
     }
 
     private func msgHitRow(_ h: CCSearchMsgHit) -> some View {
+        VStack(spacing: 0) {
         Button {
             if let c = h.convId { nav.select(c) }
         } label: {
@@ -277,6 +280,7 @@ struct SessionListView: View {
         }
         .buttonStyle(CCRowButtonStyle())
         CCDivider(inset: 66)
+        }
     }
 
     /// 关键词绿色标亮（对应网页版 hlText）
