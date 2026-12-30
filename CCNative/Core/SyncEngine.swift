@@ -35,6 +35,9 @@ final class SyncEngine: ObservableObject {
     // MARK: - 启动
 
     func boot() {
+        #if targetEnvironment(simulator)
+        if CCSimSeed.enabled { reloadLocal(); return }
+        #endif
         guard !booted else { return }
         booted = true
         LocalDB.shared.open()
@@ -141,6 +144,9 @@ final class SyncEngine: ObservableObject {
     // MARK: - 实时通道（SSE）
 
     func startRealtime() {
+        #if targetEnvironment(simulator)
+        if CCSimSeed.enabled { return }
+        #endif
         guard isLoggedIn else { return }
         streamTask?.cancel()
         streamTask = Task { [weak self] in
