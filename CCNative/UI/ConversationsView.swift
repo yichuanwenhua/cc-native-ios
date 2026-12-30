@@ -9,6 +9,9 @@ struct SessionListView: View {
     @State private var searching = false
     @State private var searchHits: [CCSearchUser] = []
     @State private var showNewGroup = false
+    @State private var remarkRow: ConvRow? = nil
+    @State private var remarkText = ""
+    @State private var deleteRow: ConvRow? = nil
 
     private var rows: [ConvRow] {
         let list = engine.conversations
@@ -31,6 +34,38 @@ struct SessionListView: View {
                 showNewGroup = false
                 nav.select(convId)
             }
+        }
+        .alert("改备注", isPresented: Binding(get: { remarkRow != nil }, set: { if !$0 { remarkRow = nil } })) {
+            TextField("备注名", text: $remarkText)
+            Button("取消", role: .cancel) { remarkRow = nil }
+            Button("保存") {
+                guard let r = remarkRow else { return }
+                let name = remarkText.trimmingCharacters(in: .whitespacesAndNewlines)
+                remarkRow = nil
+                Task {
+                    do {
+                        _ = try await CCAPI.shared.setRemark(friendId: r.peerId, remark: name)
+                        engine.reloadLocal()
+                        engine.toast = "已更新备注"
+                    } catch { engine.toast = error.localizedDescription }
+                }
+            }
+        }
+        .confirmationDialog("删除会话", isPresented: Binding(get: { deleteRow != nil }, set: { if !$0 { deleteRow = nil } }), titleVisibility: .visible) {
+            Button("删除", role: .destructive) {
+                guard let r = deleteRow else { return }
+                deleteRow = nil
+                Task {
+                    do {
+                        try await CCAPI.shared.deleteConversation(r.convId)
+                        engine.reloadLocal()
+                        engine.toast = "已删除"
+                    } catch { engine.toast = error.localizedDescription }
+                }
+            }
+            Button("取消", role: .cancel) { deleteRow = nil }
+        } message: {
+            Text(deleteRow?.title ?? "")
         }
     }
 
@@ -88,22 +123,30 @@ struct SessionListView: View {
         ScrollView {
             LazyVStack(spacing: 0) {
                 ForEach(rows) { row in
-                    Button {
-                        engine.openConvId = row.convId
-                        engine.ensureConversation(convId: row.convId)
-                        nav.select(row.convId)
-                        Task {
-                            await engine.markRead(row.convId)
-                            if row.type == "direct" { await engine.ensureMessages(row.convId) }
+                    CCSwipeRow(actions: [
+                        CCSwipeAction(title: "标为已读", color: Color(hexInt: 0x2F7CF6)) {
+                            Task { await engine.markRead(row.convId) }
+                        },
+                        CCSwipeAction(title: "改备注", color: Color(hexInt: 0xEF9C1E)) {
+                            remarkText = ""
+                            remarkRow = row
+                        },
+                        CCSwipeAction(title: "删除", color: Color(hexInt: 0xF0564A)) {
+                            deleteRow = row
                         }
-                    } label: {
-                        SessionRow(row: row)
-                    }
-                    .buttonStyle(CCRowButtonStyle())
-                    .contextMenu {
+                    ]) {
                         Button {
-                            Task { try? await CCAPI.shared.deleteConversation(row.convId) }
-                        } label: { Text("删除会话") }
+                            engine.openConvId = row.convId
+                            engine.ensureConversation(convId: row.convId)
+                            nav.select(row.convId)
+                            Task {
+                                await engine.markRead(row.convId)
+                                if row.type == "direct" { await engine.ensureMessages(row.convId) }
+                            }
+                        } label: {
+                            SessionRow(row: row)
+                        }
+                        .buttonStyle(CCRowButtonStyle())
                     }
                 }
                 if rows.isEmpty {
@@ -208,5 +251,73 @@ private struct SessionRow: View {
         case "call": return row.lastText.isEmpty ? "[语音通话]" : row.lastText
         default: return row.lastText
         }
+    }
+}
+
+
+// MARK: - 会话行左右滑动操作（对齐网页版 .conv-wrap / .conv-actions）
+
+struct CCSwipeAction {
+    var title: String
+    var color: Color
+    var handler: () -> Void
+}
+
+struct CCSwipeRow<Content: View>: View {
+    var actions: [CCSwipeAction]
+    @ViewBuilder var content: () -> Content
+
+    @State private var offset: CGFloat = 0
+    @State private var opened = false
+
+    private var total: CGFloat { CGFloat(actions.count) * 72 }
+
+    var body: some View {
+        ZStack(alignment: .trailing) {
+            HStack(spacing: 0) {
+                ForEach(Array(actions.enumerated()), id: \.offset) { i, a in
+                    Button {
+                        a.handler()
+                        withAnimation(.easeOut(duration: 0.18)) { offset = 0; opened = false }
+                    } label: {
+                        Text(a.title)
+                            .font(.system(size: 13, weight: .semibold))
+                            .foregroundColor(.white)
+                            .frame(width: 72)
+                            .frame(maxHeight: .infinity)
+                            .background(a.color)
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .frame(maxHeight: .infinity)
+            .clipShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
+            .padding(.vertical, 0)
+
+            content()
+                .frame(maxWidth: .infinity)
+                .background(CC.card)
+                .offset(x: offset)
+                .contentShape(Rectangle())
+                .gesture(
+                    DragGesture(minimumDistance: 14)
+                        .onChanged { v in
+                            let base: CGFloat = opened ? -total : 0
+                            var next = base + v.translation.width
+                            if next > 0 { next *= 0.22 }
+                            if next < -total { next = -total + (next + total) * 0.30 }
+                            offset = next
+                        }
+                        .onEnded { v in
+                            let shouldOpen = offset < -total * 0.45 || v.translation.width < -50
+                            withAnimation(.interpolatingSpring(stiffness: 300, damping: 28)) {
+                                offset = shouldOpen ? -total : 0
+                                opened = shouldOpen
+                            }
+                        }
+                )
+        }
+        .clipped()
+        .background(CC.card)
     }
 }
