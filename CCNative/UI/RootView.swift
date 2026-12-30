@@ -103,18 +103,27 @@ struct RootView: View {
         }
         .animation(.easeInOut(duration: 0.22), value: loggedIn)
         .onReceive(NotificationCenter.default.publisher(for: .ccAuthChanged)) { _ in
+            #if targetEnvironment(simulator)
+            loggedIn = CCSimSeed.enabled ? true : (CCAPI.token != nil)
+            #else
             loggedIn = CCAPI.token != nil
+            #endif
             if loggedIn && !CCConfig.onboardingDone { showOnboarding = true }
         }
         .onAppear {
-            loggedIn = CCAPI.token != nil
-            if loggedIn && !CCConfig.onboardingDone { showOnboarding = true }
             #if targetEnvironment(simulator)
+            // 截图专用二进制：无视登录态直接进主界面，否则每张截图都是登录页
             if CCSimSeed.enabled {
+                loggedIn = true
                 engine.reloadLocal()
                 Task { await applySimRoute() }
+            } else {
+                loggedIn = CCAPI.token != nil
             }
+            #else
+            loggedIn = CCAPI.token != nil
             #endif
+            if loggedIn && !CCConfig.onboardingDone { showOnboarding = true }
         }
         .sheet(isPresented: $showOnboarding) {
             PermissionOnboardingView()
