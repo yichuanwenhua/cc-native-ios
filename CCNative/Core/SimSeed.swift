@@ -5,8 +5,18 @@ import Foundation
 /// 只在模拟器编译，真机包里不存在这段代码。
 @MainActor
 enum CCSimSeed {
-    static var enabled: Bool { ProcessInfo.processInfo.environment["CC_SIM_SEED"] == "1" }
-    static var route: String { (ProcessInfo.processInfo.environment["CC_SIM_ROUTE"] ?? "").lowercased() }
+    /// 同时支持环境变量与启动参数（simctl launch 传参比 env 更稳）
+    static var enabled: Bool {
+        if ProcessInfo.processInfo.environment["CC_SIM_SEED"] == "1" { return true }
+        return ProcessInfo.processInfo.arguments.contains("-ccSim")
+    }
+    static var route: String {
+        let env = ProcessInfo.processInfo.environment["CC_SIM_ROUTE"]
+        if let env, !env.isEmpty { return env.lowercased() }
+        let args = ProcessInfo.processInfo.arguments
+        if let i = args.firstIndex(of: "-ccRoute"), i + 1 < args.count { return args[i + 1].lowercased() }
+        return ""
+    }
 
     private static let meId = "u101"
     private static let officialId = "u10000"

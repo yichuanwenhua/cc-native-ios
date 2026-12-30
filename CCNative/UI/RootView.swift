@@ -58,7 +58,12 @@ final class CCNav: ObservableObject {
 struct RootView: View {
     @EnvironmentObject private var engine: SyncEngine
     @StateObject private var nav = CCNav()
-    @State private var loggedIn = CCAPI.token != nil
+    @State private var loggedIn: Bool = {
+        #if targetEnvironment(simulator)
+        if CCSimSeed.enabled { return true }
+        #endif
+        return CCAPI.token != nil
+    }()
     @State private var showOnboarding = false
 
     init() {
