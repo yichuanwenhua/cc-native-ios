@@ -185,5 +185,27 @@ enum CCSimDemo {
         ]
         return (128800, txns)
     }
+
+    /// 群资料：产品小组（5 人）——截图里要出「5 位成员 · 3 人在线」和群公告条
+    static func groupInfo(_ id: String) -> CCGroupInfo? {
+        guard id == "g200" else { return nil }
+        return CCGroupInfo(
+            id: "g200", name: "产品小组",
+            notice: "本周评审挪到周四 20:00，材料提前半天发群里",
+            owner: "u101",
+            members: [
+                CCGroupMember(id: "u101", nickname: "林知夏", account: "88888888", avatar: 1,
+                              avatarImage: nil, role: "owner", muted: false, online: true, alias: nil),
+                CCGroupMember(id: "u102", nickname: "妈妈", account: "62345178", avatar: 2,
+                              avatarImage: nil, role: "member", muted: false, online: true, alias: nil),
+                CCGroupMember(id: "u103", nickname: "陈亦然", account: "66778899", avatar: 6,
+                              avatarImage: nil, role: "member", muted: false, online: true, alias: nil),
+                CCGroupMember(id: "u104", nickname: "阿博", account: "31204567", avatar: 7,
+                              avatarImage: nil, role: "member", muted: false, online: false, alias: nil),
+                CCGroupMember(id: "u105", nickname: "嘉嘉", account: "90123456", avatar: 8,
+                              avatarImage: nil, role: "member", muted: false, online: false, alias: nil)
+            ],
+            createdAt: now - 200 * 86400 * 1000, inviteMode: "free")
+    }
 }
 #endif

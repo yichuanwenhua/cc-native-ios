@@ -279,6 +279,9 @@ struct ChatView: View {
 
     private func loadGroup() {
         guard let gid = groupId else { return }
+        #if targetEnvironment(simulator)
+        if let g = CCSimDemo.groupInfo(gid) { groupInfo = g; return }
+        #endif
         Task { groupInfo = try? await CCAPI.shared.groupInfo(id: gid) }
     }
 
