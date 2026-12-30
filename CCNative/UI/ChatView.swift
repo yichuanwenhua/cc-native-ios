@@ -81,7 +81,8 @@ struct ChatView: View {
                 CCIconView("i-chevron-right", size: 11, color: CC.text3)
             }
             .padding(.horizontal, 12).frame(height: 34)
-            .background(CC.gold1.opacity(0.18))
+            .background(ZStack { CC.card; CC.gold1.opacity(0.18) })
+            .overlay(CCDivider(inset: 0), alignment: .bottom)
         }
         .buttonStyle(.plain)
     }
@@ -94,10 +95,12 @@ struct ChatView: View {
     var body: some View {
         VStack(spacing: 0) {
             header
-            if isGroup && !groupNoticeText.isEmpty { groupNoticeBar }
-            ZStack {
+            // 群公告条浮在消息区顶部（与网页版 #chatNotice 一样常驻不滚），
+            // 消息列表留出等高的上内边距，避免第一条被公告压住
+            ZStack(alignment: .top) {
                 CC.chatBg.ignoresSafeArea()
                 messagesList
+                if isGroup && !groupNoticeText.isEmpty { groupNoticeBar }
             }
             if recorder.recording {
                 recordingBar
@@ -318,7 +321,8 @@ struct ChatView: View {
                     }
                 }
                 .padding(.horizontal, 12)
-                .padding(.vertical, 12)
+                .padding(.top, (isGroup && !groupNoticeText.isEmpty) ? 46 : 12)
+                .padding(.bottom, 12)
             }
             .onChange(of: rows.count) { _ in
                 if let last = rows.last {
