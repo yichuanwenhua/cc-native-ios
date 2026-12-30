@@ -209,6 +209,7 @@ struct VipCenterPage: View {
     @State private var state: CCVipResp? = nil
     @State private var busy = false
     @State private var showGift = false
+    @State private var rainbowOn = false
 
     var body: some View {
         VStack(spacing: 0) {
@@ -220,10 +221,13 @@ struct VipCenterPage: View {
                     plansSection
                     minisSection
                     benefitsSection
+                    rainbowRow
+                    footNote
                     historySection
                 }
                 .padding(.vertical, 12)
             }
+            dock
         }
         .background(CC.bg)
         .sheet(isPresented: $showGift) {
@@ -289,7 +293,7 @@ struct VipCenterPage: View {
                 .font(.system(size: 26, weight: .bold)).foregroundColor(.white)
                 .padding(.top, 16)
 
-            Text("NO. \(engine.me?.account ?? "——————")")
+            Text("NO. \(vipCardNo(engine.me?.account))")
                 .font(.system(size: 11, weight: .medium).monospacedDigit())
                 .foregroundColor(CC.gold1.opacity(0.7)).tracking(1.2)
                 .padding(.top, 4)
@@ -336,6 +340,17 @@ struct VipCenterPage: View {
         )
         .clipShape(RoundedRectangle(cornerRadius: CC.rLg + 4, style: .continuous))
         .padding(.horizontal, 12)
+    }
+
+    private func vipCardNo(_ acc: String?) -> String {
+        let raw = (acc ?? "").trimmingCharacters(in: .whitespaces)
+        guard !raw.isEmpty else { return "—" }
+        var out = ""; var i = 0
+        for ch in raw {
+            if i > 0 && i % 4 == 0 { out.append(" ") }
+            out.append(ch); i += 1
+        }
+        return out
     }
 
     private func vipDay(_ ms: Int) -> String {
@@ -415,18 +430,11 @@ struct VipCenterPage: View {
             }
             .padding(.horizontal, 12)
 
-            Button { if let c = cur { purchase(c) } } label: {
-                Text(plans.isEmpty ? "暂无可购买套餐"
-                     : "立即开通 ¥\(String(format: "%.0f", (cur?.price ?? 0) / 100))")
-                    .font(.system(size: 15, weight: .semibold)).foregroundColor(.white)
-                    .frame(maxWidth: .infinity).frame(height: 46)
-                    .background(LinearGradient(colors: [CC.green, CC.green.opacity(0.82)],
-                                               startPoint: .top, endPoint: .bottom))
-                    .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-                    .padding(.horizontal, 12)
+            if plans.isEmpty {
+                Text("暂无可购买套餐")
+                    .font(.system(size: 12.5)).foregroundColor(CC.text3)
+                    .frame(maxWidth: .infinity).padding(.vertical, 6)
             }
-            .buttonStyle(.plain)
-            .disabled(plans.isEmpty || busy)
         }
     }
 
@@ -480,6 +488,107 @@ struct VipCenterPage: View {
         .buttonStyle(.plain)
     }
 
+    private var currentPlan: CCVipPlan? {
+        let plans = state?.plans ?? []
+        return plans.first(where: { ($0.months ?? 1) == pickMonths }) ?? plans.first
+    }
+
+    private func expiryText(_ months: Int) -> String {
+        let active = state?.vip?.active == true
+        let exp = state?.vip?.expireAt ?? 0
+        let baseMs = (active && exp > 0) ? exp : Int(Date().timeIntervalSince1970 * 1000)
+        return vipDay(baseMs + months * 30 * 86400000)
+    }
+
+    /// 炫彩昵称（网页版 .vipx-rainbow）
+    private var rainbowRow: some View {
+        let active = state?.vip?.active == true
+        return HStack(spacing: 10) {
+            CCIconView("i-sparkles", size: 18, color: active ? CC.gold2 : CC.text3)
+                .frame(width: 34, height: 34)
+                .background((active ? CC.gold2 : CC.text3).opacity(0.12))
+                .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+            VStack(alignment: .leading, spacing: 2) {
+                Text("炫彩昵称").font(.system(size: 13.5, weight: .semibold)).foregroundColor(CC.text)
+                Text(active ? "昵称显示流动渐变，列表和主页同步生效" : "开通会员后可用")
+                    .font(.system(size: 10.5)).foregroundColor(CC.text3)
+            }
+            Spacer(minLength: 0)
+            Toggle("", isOn: Binding(
+                get: { rainbowOn },
+                set: { v in setRainbow(v) }
+            ))
+            .labelsHidden()
+            .tint(CC.green)
+            .disabled(!active)
+        }
+        .padding(.horizontal, 14).frame(height: 62)
+        .background(CC.card)
+        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .padding(.horizontal, 12)
+        .opacity(active ? 1 : 0.7)
+    }
+
+    private var footNote: some View {
+        Text("会员属于虚拟服务，开通后不支持退款；零钱只能由平台在后台充值，用户端不提供自助充值。")
+            .font(.system(size: 11)).foregroundColor(CC.text3)
+            .multilineTextAlignment(.center)
+            .padding(.horizontal, 18).padding(.top, 2)
+    }
+
+    /// 底部结算栏（网页版 .vipx-dock）
+    private var dock: some View {
+        let plan = currentPlan
+        let active = state?.vip?.active == true
+        let price = (plan?.price ?? 0) / 100
+        let short = (state?.balance ?? 0) < (plan?.price ?? 0)
+        return VStack(spacing: 0) {
+            HStack(spacing: 12) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(plan == nil ? "—" : String(format: "¥%.0f", price))
+                        .font(.system(size: 20, weight: .heavy)).foregroundColor(CC.text)
+                    Text((active ? "续费后有效期至 " : "开通后有效期至 ") + expiryText(plan?.months ?? 1))
+                        .font(.system(size: 10.5)).foregroundColor(CC.text3)
+                    if short {
+                        Text("钱包余额 ¥\(String(format: "%.2f", state?.balance ?? 0))，不足")
+                            .font(.system(size: 10.5)).foregroundColor(CC.danger)
+                    }
+                }
+                Spacer(minLength: 0)
+                Button {
+                    if let p = plan { purchase(p) }
+                } label: {
+                    Text(active ? "立即续费" : "立即开通")
+                        .font(.system(size: 15, weight: .semibold)).foregroundColor(.white)
+                        .frame(width: 122, height: 44)
+                        .background(LinearGradient(colors: [CC.green, CC.green.opacity(0.84)],
+                                                   startPoint: .top, endPoint: .bottom))
+                        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                }
+                .buttonStyle(.plain)
+                .disabled(plan == nil || busy)
+                .opacity(plan == nil ? 0.5 : 1)
+            }
+            .padding(.horizontal, 14).padding(.vertical, 10)
+        }
+        .background(.ultraThinMaterial)
+        .overlay(Rectangle().fill(CC.line).frame(height: 0.5), alignment: .top)
+    }
+
+    private func setRainbow(_ on: Bool) {
+        let prev = rainbowOn
+        rainbowOn = on
+        Task {
+            do {
+                let _: CCEmpty = try await CCAPI.shared.call("/vip/rainbow", method: "POST",
+                                                             body: ["on": on], as: CCEmpty.self)
+            } catch {
+                rainbowOn = prev
+                engine.toast = error.localizedDescription
+            }
+        }
+    }
+
     private var benefitsSection: some View {
         CCGroup(title: "会员权益") {
             let items = state?.benefits ?? []
@@ -518,7 +627,10 @@ struct VipCenterPage: View {
     }
 
     private func load() async {
-        do { state = try await CCAPI.shared.vip() }
+        do {
+            state = try await CCAPI.shared.vip()
+            rainbowOn = state?.vip?.rainbow ?? engine.me?.rainbow ?? false
+        }
         catch { engine.toast = error.localizedDescription }
     }
 
