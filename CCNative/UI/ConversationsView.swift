@@ -381,8 +381,17 @@ private struct SessionRow: View {
                     Text(CCTime.short(row.lastAt))
                         .font(.system(size: 11)).foregroundColor(CC.text3)
                 }
-                Text(preview)
-                    .font(.system(size: 13)).foregroundColor(CC.text3).lineLimit(1)
+                // 网页版 .conv-preview.has-at：「谁 在群内 @ 了你」
+                if !row.atMeBy.isEmpty {
+                    (Text(row.atMeBy + " ").foregroundColor(CC.text)
+                     + Text("在群内").foregroundColor(CC.text2)
+                     + Text("@").foregroundColor(CC.danger).bold()
+                     + Text("了你").foregroundColor(CC.text2))
+                        .font(.system(size: 13)).lineLimit(1)
+                } else {
+                    Text(preview)
+                        .font(.system(size: 13)).foregroundColor(CC.text3).lineLimit(1)
+                }
             }
         }
         .padding(.horizontal, 14)

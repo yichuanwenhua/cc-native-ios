@@ -697,6 +697,17 @@ private struct MessageBubble: View {
                     .padding(.horizontal, 11).padding(.vertical, 8)
                     .background(mine ? CC.bubbleMe : CC.bubbleOther)
                     .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                    // 网页版 .msg.at-me .bubble：淡琥珀底 + 金色描边，一眼找到被 @ 的那条
+                    .overlay {
+                        if row.mentionsMe {
+                            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                .fill(Color(hex: 0xF6D38A).opacity(0.22))
+                                .overlay(
+                                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                        .stroke(Color(hex: 0xE09E38).opacity(0.46), lineWidth: 1)
+                                )
+                        }
+                    }
                     .textSelection(.enabled)
             }
         }

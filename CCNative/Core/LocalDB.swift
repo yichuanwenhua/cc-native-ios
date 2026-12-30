@@ -18,6 +18,8 @@ struct ConvRow: Identifiable, Hashable {
     var lastAt: Int
     var unread: Int
     var updatedAt: Int
+    /// 群里有人 @ 我时的提醒人（读完即清，与网页版一致）
+    var atMeBy: String = ""
 
     var id: String { convId }
     var isGroup: Bool { type == "group" }
@@ -41,6 +43,8 @@ struct MsgRow: Identifiable, Hashable {
     /// 通话记录消息：answered/canceled/rejected/busy/hangup/missed + 通话秒数
     var callStatus: String = ""
     var callDur: Int = 0
+    /// 这条消息 @ 了我：聊天里给气泡加淡琥珀描边（网页版 .msg.at-me）
+    var mentionsMe: Bool = false
 }
 
 /// 本地库：会话、消息、好友、键值元数据都落在 App 沙盒里的 cc.sqlite。
@@ -49,6 +53,8 @@ final class LocalDB {
     static let shared = LocalDB()
 
     private var db: OpaquePointer?
+    /// 当前登录用户 id：写入消息时用来判断「这条是不是 @ 我」
+    private var dbMyId: String = ""
     private let q = DispatchQueue(label: "cn.yccmhq.cc.db")
 
     private var dbURL: URL {
@@ -85,6 +91,8 @@ final class LocalDB {
             exec("ALTER TABLE msg ADD COLUMN ref TEXT DEFAULT '';")
             exec("ALTER TABLE msg ADD COLUMN callStatus TEXT DEFAULT '';")
             exec("ALTER TABLE msg ADD COLUMN callDur INTEGER DEFAULT 0;")
+            exec("ALTER TABLE msg ADD COLUMN mentionsMe INTEGER DEFAULT 0;")
+            exec("ALTER TABLE conv ADD COLUMN atMe TEXT DEFAULT '';")
             exec("CREATE INDEX IF NOT EXISTS idx_msg_conv ON msg(convId, createdAt);")
             exec("""
             CREATE TABLE IF NOT EXISTS friend(
@@ -103,6 +111,35 @@ final class LocalDB {
     private func bindText(_ stmt: OpaquePointer?, _ idx: Int32, _ value: String) {
         value.withCString { cs in
             sqlite3_bind_text(stmt, idx, cs, -1, SQLITE_TRANSIENT)
+        }
+    }
+
+    func setMyId(_ id: String) {
+        guard !id.isEmpty else { return }
+        dbMyId = id
+    }
+
+    /// 群里有人 @ 我：会话列表上挂提醒（与网页版 conv.atMe 一致）
+    func setAtMe(convId: String, by: String) {
+        guard !by.isEmpty else { return }
+        q.sync {
+            var stmt: OpaquePointer?
+            guard sqlite3_prepare_v2(db, "UPDATE conv SET atMe=? WHERE convId=?", -1, &stmt, nil) == SQLITE_OK else { return }
+            defer { sqlite3_finalize(stmt) }
+            bindText(stmt, 1, by)
+            bindText(stmt, 2, convId)
+            sqlite3_step(stmt)
+        }
+    }
+
+    /// 读过会话就清掉「有人 @ 你」提醒
+    func clearAtMe(convId: String) {
+        q.sync {
+            var stmt: OpaquePointer?
+            guard sqlite3_prepare_v2(db, "UPDATE conv SET atMe='' WHERE convId=?", -1, &stmt, nil) == SQLITE_OK else { return }
+            defer { sqlite3_finalize(stmt) }
+            bindText(stmt, 1, convId)
+            sqlite3_step(stmt)
         }
     }
 
@@ -148,8 +185,8 @@ final class LocalDB {
                 let lm = c.lastMessage
                 var stmt: OpaquePointer?
                 let sql = """
-                INSERT INTO conv(convId,type,title,peerId,peerAccount,peerAvatar,peerAvatarImage,official,online,lastText,lastType,lastAt,unread,updatedAt)
-                VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+                INSERT INTO conv(convId,type,title,peerId,peerAccount,peerAvatar,peerAvatarImage,official,online,lastText,lastType,lastAt,unread,updatedAt,atMe)
+                VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
                 ON CONFLICT(convId) DO UPDATE SET
                   type=excluded.type,
                   title=CASE WHEN excluded.title <> '' THEN excluded.title ELSE conv.title END,
@@ -163,7 +200,8 @@ final class LocalDB {
                   lastType=CASE WHEN excluded.lastAt >= conv.lastAt THEN excluded.lastType ELSE conv.lastType END,
                   lastAt=MAX(conv.lastAt, excluded.lastAt),
                   unread=excluded.unread,
-                  updatedAt=MAX(conv.updatedAt, excluded.updatedAt)
+                  updatedAt=MAX(conv.updatedAt, excluded.updatedAt),
+                  atMe=CASE WHEN excluded.atMe <> '' THEN excluded.atMe ELSE conv.atMe END
                 """
                 guard sqlite3_prepare_v2(db, sql, -1, &stmt, nil) == SQLITE_OK else { continue }
                 bindText(stmt, 1, c.convId)
@@ -180,6 +218,7 @@ final class LocalDB {
                 sqlite3_bind_int64(stmt, 12, Int64(lm?.createdAt ?? 0))
                 sqlite3_bind_int(stmt, 13, Int32(c.unread ?? 0))
                 sqlite3_bind_int64(stmt, 14, Int64(c.updatedAt ?? lm?.createdAt ?? 0))
+                bindText(stmt, 15, c.atMe?.displayName ?? "")
                 sqlite3_step(stmt)
                 sqlite3_finalize(stmt)
                 // 已在串行队列里，直接走内部插入，不能再调带 q.sync 的方法（会自锁）
@@ -192,7 +231,7 @@ final class LocalDB {
         q.sync {
             var out: [ConvRow] = []
             var stmt: OpaquePointer?
-            let sql = "SELECT convId,type,title,peerId,peerAccount,peerAvatar,peerAvatarImage,official,online,lastText,lastType,lastAt,unread,updatedAt FROM conv ORDER BY updatedAt DESC, lastAt DESC"
+            let sql = "SELECT convId,type,title,peerId,peerAccount,peerAvatar,peerAvatarImage,official,online,lastText,lastType,lastAt,unread,updatedAt,atMe FROM conv ORDER BY updatedAt DESC, lastAt DESC"
             guard sqlite3_prepare_v2(db, sql, -1, &stmt, nil) == SQLITE_OK else { return [] }
             defer { sqlite3_finalize(stmt) }
             while sqlite3_step(stmt) == SQLITE_ROW {
@@ -205,7 +244,8 @@ final class LocalDB {
                     peerAvatar: Int(sqlite3_column_int(stmt, 5)), peerAvatarImage: str(6),
                     official: sqlite3_column_int(stmt, 7) == 1, online: sqlite3_column_int(stmt, 8) == 1,
                     lastText: str(9), lastType: str(10), lastAt: Int(sqlite3_column_int64(stmt, 11)),
-                    unread: Int(sqlite3_column_int(stmt, 12)), updatedAt: Int(sqlite3_column_int64(stmt, 13))
+                    unread: Int(sqlite3_column_int(stmt, 12)), updatedAt: Int(sqlite3_column_int64(stmt, 13)),
+                    atMeBy: str(14)
                 ))
             }
             return out
@@ -306,13 +346,14 @@ final class LocalDB {
     private func insertMessage(_ m: CCMessage, localPath: String, pending: Bool) {
         var stmt: OpaquePointer?
         let sql = """
-        INSERT INTO msg(id,convId,fromId,fromName,type,text,url,localPath,createdAt,dur,recalled,pending,ref,callStatus,callDur)
-        VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+        INSERT INTO msg(id,convId,fromId,fromName,type,text,url,localPath,createdAt,dur,recalled,pending,ref,callStatus,callDur,mentionsMe)
+        VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
         ON CONFLICT(id) DO UPDATE SET
           text=excluded.text, url=excluded.url,
           localPath=CASE WHEN excluded.localPath <> '' THEN excluded.localPath ELSE msg.localPath END,
           recalled=excluded.recalled, pending=excluded.pending, ref=excluded.ref,
-          callStatus=excluded.callStatus, callDur=excluded.callDur
+          callStatus=excluded.callStatus, callDur=excluded.callDur,
+          mentionsMe=MAX(msg.mentionsMe, excluded.mentionsMe)
         """
         guard sqlite3_prepare_v2(db, sql, -1, &stmt, nil) == SQLITE_OK else { return }
         defer { sqlite3_finalize(stmt) }
@@ -331,6 +372,8 @@ final class LocalDB {
         bindText(stmt, 13, m.packetId ?? m.transferId ?? m.gameId ?? "")
         bindText(stmt, 14, m.callStatus ?? "")
         sqlite3_bind_int(stmt, 15, Int32(m.callDur ?? 0))
+        let atMe = (m.from != dbMyId) && ((m.mentions ?? []).contains(dbMyId))
+        sqlite3_bind_int(stmt, 16, (atMe ? 1 : 0))
         sqlite3_step(stmt)
     }
 
@@ -339,8 +382,8 @@ final class LocalDB {
             var out: [MsgRow] = []
             var stmt: OpaquePointer?
             let sql = before == nil
-                ? "SELECT id,convId,fromId,fromName,type,text,url,localPath,createdAt,dur,recalled,pending,ref,callStatus,callDur FROM msg WHERE convId=? ORDER BY createdAt DESC, id DESC LIMIT ?"
-                : "SELECT id,convId,fromId,fromName,type,text,url,localPath,createdAt,dur,recalled,pending,ref,callStatus,callDur FROM msg WHERE convId=? AND createdAt<? ORDER BY createdAt DESC, id DESC LIMIT ?"
+                ? "SELECT id,convId,fromId,fromName,type,text,url,localPath,createdAt,dur,recalled,pending,ref,callStatus,callDur,mentionsMe FROM msg WHERE convId=? ORDER BY createdAt DESC, id DESC LIMIT ?"
+                : "SELECT id,convId,fromId,fromName,type,text,url,localPath,createdAt,dur,recalled,pending,ref,callStatus,callDur,mentionsMe FROM msg WHERE convId=? AND createdAt<? ORDER BY createdAt DESC, id DESC LIMIT ?"
             guard sqlite3_prepare_v2(db, sql, -1, &stmt, nil) == SQLITE_OK else { return [] }
             defer { sqlite3_finalize(stmt) }
             bindText(stmt, 1, convId)
@@ -357,7 +400,8 @@ final class LocalDB {
                     createdAt: Int(sqlite3_column_int64(stmt, 8)), dur: Int(sqlite3_column_int(stmt, 9)),
                     recalled: sqlite3_column_int(stmt, 10) == 1, pending: sqlite3_column_int(stmt, 11) == 1,
                     ref: str(12), callStatus: str(13),
-                    callDur: Int(sqlite3_column_int(stmt, 14))
+                    callDur: Int(sqlite3_column_int(stmt, 14)),
+                    mentionsMe: sqlite3_column_int(stmt, 15) == 1
                 ))
             }
             return Array(out.reversed())

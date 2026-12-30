@@ -75,13 +75,15 @@ enum CCSimSeed {
                           official: false, officialType: nil, officialTitle: nil, vip: nil, cover: nil,
                           createdAt: 0, online: false, remark: nil)
         db.saveFriends([official, mom, chen, bo, jia, zhou])
+        db.setMyId(meId)
 
         let now = Int(Date().timeIntervalSince1970 * 1000)
         func msg(_ id: String, _ conv: String, _ from: String, _ name: String,
-                 _ type: String, _ text: String, _ ago: Int, dur: Int = 0) -> CCMessage {
+                 _ type: String, _ text: String, _ ago: Int, dur: Int = 0,
+                 mentions: [String]? = nil) -> CCMessage {
             CCMessage(id: id, convId: conv, from: from, fromName: name, fromAvatar: nil,
                       fromAvatarImage: nil, type: type, text: text, url: nil, packetId: nil,
-                      createdAt: now - ago * 1000, dur: dur, recalled: false, mentions: nil,
+                      createdAt: now - ago * 1000, dur: dur, recalled: false, mentions: mentions,
                       giftStatus: nil,
                       callStatus: type == "call" ? "canceled" : nil,
                       callDur: type == "call" ? 0 : nil,
@@ -120,8 +122,10 @@ enum CCSimSeed {
                            unread: 0, updatedAt: now - 900 * 1000, reads: nil),
             CCConversation(convId: gTeam, type: "group", title: "产品小组",
                            peer: nil,
-                           lastMessage: msg("s10", gTeam, jia.id, "嘉嘉", "text", "@林知夏 明天的评审你来讲？", 1800),
-                           unread: 5, updatedAt: now - 1800 * 1000, reads: nil),
+                           lastMessage: msg("s10", gTeam, jia.id, "嘉嘉", "text", "@林知夏 明天的评审你来讲？", 1800,
+                                            mentions: [meId]),
+                           unread: 5, updatedAt: now - 1800 * 1000, reads: nil,
+                           atMe: CCAtRef(id: "s10", by: "嘉嘉", name: "嘉嘉", at: now - 1800 * 1000)),
             CCConversation(convId: dBo, type: "direct", title: nil,
                            peer: CCPeer(id: bo.id, nickname: bo.nickname, remark: nil,
                                         avatar: bo.avatar, avatarImage: nil, online: false,
@@ -151,7 +155,8 @@ enum CCSimSeed {
             msg("s7", dChen, meId, "林知夏", "text", "方案我看完了，明天给你回复", 900),
             msg("s8", gTeam, jia.id, "嘉嘉", "text", "群公告更新了，记得看", 2400),
             msg("s9", gTeam, meId, "林知夏", "text", "收到", 2100),
-            msg("s10", gTeam, jia.id, "嘉嘉", "text", "@林知夏 明天的评审你来讲？", 1800),
+            msg("s10", gTeam, jia.id, "嘉嘉", "text", "@林知夏 明天的评审你来讲？", 1800,
+                mentions: [meId]),
             msg("s11", dBo, bo.id, "阿博", "call", "", 3600, dur: 0),
         ])
 

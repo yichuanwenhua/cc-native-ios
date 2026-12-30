@@ -44,6 +44,7 @@ final class SyncEngine: ObservableObject {
             if let json = LocalDB.shared.meta("me"), let data = json.data(using: .utf8),
                let u = try? JSONDecoder().decode(CCUser.self, from: data) {
                 me = u
+                LocalDB.shared.setMyId(u.id)
             }
             reloadLocal()
             return
@@ -55,6 +56,7 @@ final class SyncEngine: ObservableObject {
         if let json = LocalDB.shared.meta("me"), let data = json.data(using: .utf8),
            let u = try? JSONDecoder().decode(CCUser.self, from: data) {
             me = u
+            LocalDB.shared.setMyId(u.id)
         }
         reloadLocal()
         if isLoggedIn {
@@ -69,6 +71,7 @@ final class SyncEngine: ObservableObject {
     }
 
     private func saveMe() {
+        if let id = me?.id { LocalDB.shared.setMyId(id) }
         guard let me, let data = try? JSONEncoder().encode(me), let s = String(data: data, encoding: .utf8) else { return }
         LocalDB.shared.setMeta("me", s)
     }
@@ -147,6 +150,9 @@ final class SyncEngine: ObservableObject {
                 LocalDB.shared.saveMessages(msgs)
                 for m in msgs where m.convId != openConvId {
                     LocalDB.shared.touchConversation(convId: m.convId, preview: m.preview, type: m.type, at: m.createdAt)
+                    if (m.mentions ?? []).contains(myId), !myId.isEmpty {
+                        LocalDB.shared.setAtMe(convId: m.convId, by: m.fromName ?? "有人")
+                    }
                 }
             }
             if let now = r.now { LocalDB.shared.lastSyncAt = now }
@@ -225,6 +231,9 @@ final class SyncEngine: ObservableObject {
                 Task { try? await bootstrap() }
             }
             LocalDB.shared.touchConversation(convId: m.convId, preview: m.preview, type: m.type, at: m.createdAt)
+            if m.from != myId, (m.mentions ?? []).contains(myId), m.convId != openConvId {
+                LocalDB.shared.setAtMe(convId: m.convId, by: m.fromName ?? "有人")
+            }
             if m.convId == openConvId {
                 LocalDB.shared.clearUnread(convId: m.convId)
                 Task { try? await CCAPI.shared.markRead(convId: m.convId) }
@@ -273,6 +282,7 @@ final class SyncEngine: ObservableObject {
     // MARK: - 消息
 
     func ensureMessages(_ convId: String) async {
+        LocalDB.shared.clearAtMe(convId: convId)
         do {
             let page = try await CCAPI.shared.messages(convId: convId, limit: 80)
             LocalDB.shared.saveMessages(page.messages)
@@ -329,6 +339,7 @@ final class SyncEngine: ObservableObject {
 
     func markRead(_ convId: String) async {
         LocalDB.shared.clearUnread(convId: convId)
+        LocalDB.shared.clearAtMe(convId: convId)
         reloadLocal()
         try? await CCAPI.shared.markRead(convId: convId)
     }

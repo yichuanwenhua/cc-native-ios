@@ -125,6 +125,15 @@ struct CCPeer: Codable {
     var rainbow: Bool?
 }
 
+/// 群里有人 @ 我：服务端在会话上挂一条提醒，读完即清
+struct CCAtRef: Codable {
+    var id: String?
+    var by: String?
+    var name: String?
+    var at: Int?
+    var displayName: String { (by?.isEmpty == false ? by! : (name ?? "有人")) }
+}
+
 struct CCConversation: Codable {
     var convId: String
     var type: String
@@ -134,6 +143,7 @@ struct CCConversation: Codable {
     var unread: Int?
     var updatedAt: Int?
     var reads: [String: Int]?
+    var atMe: CCAtRef?
 }
 
 // MARK: - 朋友圈
