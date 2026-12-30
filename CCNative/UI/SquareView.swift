@@ -64,6 +64,15 @@ struct SquarePage: View {
     }
 
     private func load() async {
+        #if targetEnvironment(simulator)
+        if CCSimDemo.on {
+            let demo = CCSimDemo.square()
+            messages = demo.msgs
+            online = demo.online
+            loading = false
+            return
+        }
+        #endif
         do {
             let page = try await CCAPI.shared.square(before: nil, limit: 60)
             messages = page.messages

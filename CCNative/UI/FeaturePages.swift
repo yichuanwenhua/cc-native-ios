@@ -627,6 +627,13 @@ struct VipCenterPage: View {
     }
 
     private func load() async {
+        #if targetEnvironment(simulator)
+        if CCSimDemo.on {
+            state = CCSimDemo.vip()
+            rainbowOn = state?.vip?.rainbow ?? false
+            return
+        }
+        #endif
         do {
             state = try await CCAPI.shared.vip()
             rainbowOn = state?.vip?.rainbow ?? false
@@ -706,6 +713,15 @@ struct WalletPage: View {
         }
         .background(CC.bg)
         .task {
+            #if targetEnvironment(simulator)
+            if CCSimDemo.on {
+                let demo = CCSimDemo.wallet()
+                balance = demo.0
+                txns = demo.1
+                loading = false
+                return
+            }
+            #endif
             do {
                 let r = try await CCAPI.shared.wallet()
                 balance = r.balance ?? 0
@@ -803,6 +819,16 @@ struct NearbyPage: View {
     }
 
     private func load(lat: Double? = nil, lon: Double? = nil) async {
+        #if targetEnvironment(simulator)
+        if CCSimDemo.on {
+            let r = CCSimDemo.nearby()
+            near = r.near ?? []
+            cityList = r.cityList ?? []
+            city = r.city ?? ""
+            loading = false
+            return
+        }
+        #endif
         guard let la = lat ?? loc.lastLat, let lo = lon ?? loc.lastLon else { return }
         loading = true
         do {
@@ -933,6 +959,9 @@ struct TopicsPage: View {
     }
 
     private func load() async {
+        #if targetEnvironment(simulator)
+        if CCSimDemo.on { topics = CCSimDemo.topics(); loading = false; return }
+        #endif
         do { topics = try await CCAPI.shared.topics() }
         catch { engine.toast = error.localizedDescription }
         loading = false
@@ -1043,6 +1072,9 @@ struct WelfarePage: View {
     }
 
     private func load() async {
+        #if targetEnvironment(simulator)
+        if CCSimDemo.on { w = CCSimDemo.welfare(); return }
+        #endif
         do { w = try await CCAPI.shared.welfare() }
         catch { engine.toast = error.localizedDescription }
     }
@@ -1382,6 +1414,9 @@ struct MomentsPage: View {
     }
 
     private func load() async {
+        #if targetEnvironment(simulator)
+        if CCSimDemo.on { moments = CCSimDemo.moments(); loading = false; return }
+        #endif
         do {
             let page = try await CCAPI.shared.moments(limit: 30)
             moments = page.moments
