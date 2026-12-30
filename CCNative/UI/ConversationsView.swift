@@ -153,8 +153,12 @@ struct SessionListView: View {
                     VStack(spacing: 8) {
                         CCIconView("i-messages-square", size: 34, color: CC.text3.opacity(0.5))
                             .font(.system(size: 30, weight: .light)).foregroundColor(CC.text3)
-                        Text(keyword.isEmpty ? "还没有会话" : "没找到相关会话")
-                            .font(.system(size: 14)).foregroundColor(CC.text3)
+                        Text(keyword.isEmpty ? "还没有聊天" : "没找到相关会话")
+                            .font(.system(size: 14, weight: .semibold)).foregroundColor(CC.text2)
+                        if keyword.isEmpty {
+                            Text("点击右上角，添加好友或发起群聊")
+                                .font(.system(size: 12.5)).foregroundColor(CC.text3)
+                        }
                     }
                     .padding(.top, 80)
                 }
@@ -212,11 +216,28 @@ struct SessionListView: View {
 
 private struct SessionRow: View {
     var row: ConvRow
+    @EnvironmentObject private var engine: SyncEngine
+
+    /// 网页版列表昵称后的会员标：好友资料里带 vip 才显示
+    private var peerVip: Bool {
+        guard !row.isGroup, !row.peerId.isEmpty else { return false }
+        return engine.friends.first(where: { $0.id == row.peerId })?.vip != nil
+    }
 
     var body: some View {
         HStack(spacing: 12) {
             ZStack(alignment: .topTrailing) {
-                CCAvatar(url: row.peerAvatarImage, name: row.title, size: 46)
+                ZStack(alignment: .bottomTrailing) {
+                    CCAvatar(url: row.peerAvatarImage, name: row.title, size: 46)
+                    // 网页版 avatarHtml 的在线小圆点
+                    if row.online && !row.isGroup {
+                        Circle()
+                            .fill(Color(hexInt: 0x07c160))
+                            .frame(width: 11, height: 11)
+                            .overlay(Circle().stroke(CC.bg, lineWidth: 2))
+                            .offset(x: 1, y: 1)
+                    }
+                }
                 if row.unread > 0 {
                     CCBadge(count: row.unread).offset(x: 8, y: -6)
                 }
@@ -227,6 +248,7 @@ private struct SessionRow: View {
                         .font(.system(size: 16)).foregroundColor(CC.text)
                         .lineLimit(1)
                     if row.official { CCOfficialTag() }
+                    if peerVip { CCVIPTag() }
                     Spacer(minLength: 4)
                     Text(CCTime.short(row.lastAt))
                         .font(.system(size: 11)).foregroundColor(CC.text3)
