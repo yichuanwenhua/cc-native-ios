@@ -192,7 +192,7 @@ jobs:
           capture "nearby" "13-附近的人" 3
           capture "welfare" "14-福利中心" 3
           capture "games" "15-小游戏" 3
-          capture "scan" "16-扫一扫" 3
+          capture "scan" "16-扫一扫" 6
           capture "square" "17-同频聊天" 3
           capture "about" "18-关于" 3
           ls -l shots
