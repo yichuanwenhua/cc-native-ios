@@ -160,6 +160,15 @@ struct CardsPage: View {
     private func load() async {
         loading = list.isEmpty
         error = nil
+        #if targetEnvironment(simulator)
+        if CCSimSeed.enabled {
+            let d = CCSimDemo.cards()
+            list = d.cards ?? []
+            history = d.history ?? []
+            loading = false
+            return
+        }
+        #endif
         do {
             let d = try await CCAPI.shared.vipCards()
             list = d.cards ?? []

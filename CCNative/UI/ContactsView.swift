@@ -323,6 +323,15 @@ struct AddFriendPage: View {
             }
         }
         .background(CC.bg)
+        .onAppear {
+            #if targetEnvironment(simulator)
+            if CCSimSeed.enabled, account.isEmpty {
+                let u = CCSimDemo.addFriendSearch()
+                account = u.account ?? ""
+                found = u
+            }
+            #endif
+        }
     }
 
     private func search() {
@@ -424,6 +433,15 @@ struct NewFriendsPage: View {
     }
 
     private func load() async {
+        #if targetEnvironment(simulator)
+        if CCSimSeed.enabled {
+            let r = CCSimDemo.friendRequests()
+            incoming = r.incoming ?? []
+            outgoing = r.outgoing ?? []
+            loading = false
+            return
+        }
+        #endif
         do {
             let r = try await CCAPI.shared.friendRequests()
             incoming = r.incoming ?? []

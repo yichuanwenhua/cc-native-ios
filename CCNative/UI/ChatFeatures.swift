@@ -784,7 +784,7 @@ struct SearchMessagesPage: View {
                     HStack(spacing: 5) {
                         hlText(f.displayName, keyword)
                             .font(.system(size: 15.5, weight: .medium))
-                        if f.official { CCOfficialTag() }
+                        if f.official == true { CCOfficialTag() }
                     }
                     Text("CC号：" + (f.account ?? "—"))
                         .font(.system(size: 12))

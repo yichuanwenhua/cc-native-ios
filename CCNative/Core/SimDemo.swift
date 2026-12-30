@@ -119,6 +119,43 @@ enum CCSimDemo {
         ], 26)
     }
 
+    // MARK: - 会员卡包 / 好友申请 / 加好友
+
+    static func cards() -> CCVipCardsResp {
+        CCVipCardsResp(cards: [
+            CCVipCard(id: "c1", days: 3, source: "update", status: "unused",
+                      note: "1.10.x 版本更新附赠", fromName: nil, usedAt: nil, at: now - 26 * 3600 * 1000),
+            CCVipCard(id: "c2", days: 1, source: "friend", status: "unused",
+                      note: nil, fromName: "嘉嘉", usedAt: nil, at: now - 3 * 86400 * 1000),
+        ], history: [
+            CCVipCard(id: "c0", days: 2, source: "welcome", status: "used",
+                      note: nil, fromName: nil, usedAt: now - 40 * 86400 * 1000, at: now - 42 * 86400 * 1000),
+        ], count: 2)
+    }
+
+    static func friendRequests() -> CCFriendRequestsResp {
+        CCFriendRequestsResp(
+            incoming: [
+                CCFriendRequestRow(id: "r1", user: CCUser(id: "u107", account: "88881234", nickname: "许一诺",
+                                                          avatar: 10, avatarImage: nil, official: nil),
+                                   note: "西街书店的许一诺，想加个好友", status: "pending", at: now - 40 * 60 * 1000),
+                CCFriendRequestRow(id: "r2", user: CCUser(id: "u108", account: "88885678", nickname: "林岸",
+                                                          avatar: 11, avatarImage: nil, official: nil),
+                                   note: "通过名片添加", status: "pending", at: now - 5 * 3600 * 1000),
+            ],
+            outgoing: [
+                CCFriendRequestRow(id: "r3", user: CCUser(id: "u109", account: "88889999", nickname: "苏晚",
+                                                          avatar: 12, avatarImage: nil, official: nil),
+                                   note: "想聊聊本地生活合作", status: "pending", at: now - 22 * 3600 * 1000),
+            ])
+    }
+
+    static func addFriendSearch() -> CCSearchUser {
+        CCSearchUser(id: "u107", account: "88881234", nickname: "许一诺",
+                     avatar: 10, avatarImage: nil, official: false,
+                     isFriend: false, pending: false, incoming: false)
+    }
+
     // MARK: - 搜索聊天记录
 
     static func searchHits(_ q: String) -> [CCSearchMsgHit] {
