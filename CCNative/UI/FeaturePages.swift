@@ -629,7 +629,7 @@ struct VipCenterPage: View {
     private func load() async {
         do {
             state = try await CCAPI.shared.vip()
-            rainbowOn = state?.vip?.rainbow ?? engine.me?.rainbow ?? false
+            rainbowOn = state?.vip?.rainbow ?? false
         }
         catch { engine.toast = error.localizedDescription }
     }
