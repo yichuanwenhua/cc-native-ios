@@ -14,7 +14,11 @@ struct SessionListView: View {
     @State private var deleteRow: ConvRow? = nil
 
     private var rows: [ConvRow] {
-        let list = engine.conversations
+        // 与网页版 renderChatList 一致：按最后一条消息时间倒序，时间相同让官方号靠前
+        let list = engine.conversations.sorted {
+            if $0.updatedAt != $1.updatedAt { return $0.updatedAt > $1.updatedAt }
+            return ($0.official ? 1 : 0) > ($1.official ? 1 : 0)
+        }
         guard !keyword.isEmpty else { return list }
         return list.filter { $0.title.localizedCaseInsensitiveContains(keyword) }
     }

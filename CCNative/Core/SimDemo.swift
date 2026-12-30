@@ -38,16 +38,16 @@ enum CCSimDemo {
     static func topics() -> [CCTopic] {
         [
             CCTopic(id: "t1", text: "今晚西街的灯会人很多，建议早点去，七点后基本走不动。",
-                    at: now - 600, from: "u103", name: "陈亦然", avatar: 6, avatarImage: nil,
+                    at: now - 600 * 1000, from: "u103", name: "陈亦然", avatar: 6, avatarImage: nil,
                     vip: false, official: false, likes: 12, liked: false, replies: 3),
             CCTopic(id: "t2", text: "有人在泉州做独立开发吗？想找人一起做点小工具。",
-                    at: now - 2400, from: "u107", name: "许一诺", avatar: 10, avatarImage: nil,
+                    at: now - 2400 * 1000, from: "u107", name: "许一诺", avatar: 10, avatarImage: nil,
                     vip: true, official: false, likes: 26, liked: true, replies: 8),
             CCTopic(id: "t3", text: "刚把 App 的会话列表改成先读本地库，打开就是满屏内容，再也不转圈了。",
-                    at: now - 7200, from: "u101", name: "林知夏", avatar: 3, avatarImage: nil,
+                    at: now - 7200 * 1000, from: "u101", name: "林知夏", avatar: 3, avatarImage: nil,
                     vip: false, official: false, likes: 41, liked: false, replies: 5),
             CCTopic(id: "t4", text: "周末去清源山，早上六点的雾最好，人又少。",
-                    at: now - 14400, from: "u108", name: "林岸", avatar: 11, avatarImage: nil,
+                    at: now - 14400 * 1000, from: "u108", name: "林岸", avatar: 11, avatarImage: nil,
                     vip: false, official: false, likes: 18, liked: false, replies: 2),
         ]
     }
@@ -70,21 +70,21 @@ enum CCSimDemo {
             CCMoment(id: "mo1", from: "u103", fromName: "陈亦然", fromAvatar: 6, fromAvatarImage: nil,
                      vip: false, vipLabel: nil, official: false, officialType: nil,
                      text: "新到的豆子，手冲出来有股桂花味。周末店里试喝，来的人都有份。",
-                     images: nil, at: now - 900,
+                     images: nil, at: now - 900 * 1000,
                      likes: [CCMomentLike(id: "u101", name: "林知夏"),
                              CCMomentLike(id: "u105", name: "嘉嘉")],
                      comments: [CCMomentComment(id: "c1", from: "u105", name: "嘉嘉",
-                                                text: "周六下午到，留一杯给我", at: now - 600)]),
+                                                text: "周六下午到，留一杯给我", at: now - 600 * 1000)]),
             CCMoment(id: "mo2", from: "u107", fromName: "许一诺", fromAvatar: 10, fromAvatarImage: nil,
                      vip: true, vipLabel: "会员", official: false, officialType: nil,
                      text: "书店的灯换成了暖光，晚上看书终于不刺眼了。",
-                     images: nil, at: now - 5400,
+                     images: nil, at: now - 5400 * 1000,
                      likes: [CCMomentLike(id: "u101", name: "林知夏")],
                      comments: nil),
             CCMoment(id: "mo3", from: "u101", fromName: "林知夏", fromAvatar: 3, fromAvatarImage: nil,
                      vip: false, vipLabel: nil, official: false, officialType: nil,
                      text: "把网页版的功能一页一页搬到原生 App 上，今天终于把底栏和图标全对上了。",
-                     images: nil, at: now - 10800, likes: nil, comments: nil),
+                     images: nil, at: now - 10800 * 1000, likes: nil, comments: nil),
         ]
     }
 
@@ -98,7 +98,7 @@ enum CCSimDemo {
             CCVipPlan(id: "p12", name: "12 个月", months: 12, price: 9600, note: "最划算"),
         ]
         let st = CCVipState(active: false, months: 0, days: 0, expireAt: nil, label: "未开通", rainbow: false)
-        return CCVipResp(vip: st, plans: plans, benefits: nil, balance: 8800,
+        return CCVipResp(vip: st, plans: plans, benefits: nil, balance: 128800,
                          history: nil, cards: nil, cardCount: 0)
     }
 
@@ -123,9 +123,9 @@ enum CCSimDemo {
 
     static func wallet() -> (Double, [CCWalletTxn]) {
         let txns = [
-            CCWalletTxn(id: "w1", kind: "checkin", amount: 50, balance: 8800, note: "每日签到", at: now - 3600 * 1000),
-            CCWalletTxn(id: "w2", kind: "refund", amount: 1200, balance: 8750, note: "订单退款", at: now - 86400 * 1000),
-            CCWalletTxn(id: "w3", kind: "pay", amount: -600, balance: 7550, note: "给嘉嘉发的红包", at: now - 172800 * 1000),
+            CCWalletTxn(id: "w1", kind: "checkin", amount: 50, balance: 128800, note: "每日签到", at: now - 360 * 10000 * 1000),
+            CCWalletTxn(id: "w2", kind: "refund", amount: 1200, balance: 128750, note: "订单退款", at: now - 8640 * 10000 * 1000),
+            CCWalletTxn(id: "w3", kind: "pay", amount: -600, balance: 127550, note: "给嘉嘉发的红包", at: now - 17280 * 10000 * 1000),
         ]
         return (8800, txns)
     }
