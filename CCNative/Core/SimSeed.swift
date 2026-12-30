@@ -75,7 +75,7 @@ enum CCSimSeed {
                  _ type: String, _ text: String, _ ago: Int, dur: Int = 0) -> CCMessage {
             CCMessage(id: id, convId: conv, from: from, fromName: name, fromAvatar: nil,
                       fromAvatarImage: nil, type: type, text: text, url: nil, packetId: nil,
-                      createdAt: now - ago, dur: dur, recalled: false, mentions: nil,
+                      createdAt: now - ago * 1000, dur: dur, recalled: false, mentions: nil,
                       giftStatus: nil,
                       callStatus: type == "call" ? "canceled" : nil,
                       callDur: type == "call" ? 0 : nil,
@@ -88,7 +88,16 @@ enum CCSimSeed {
         let dJia = "d:u101:u105"
         let gTeam = "g:g200"
 
+        let dOfficial = "d:u101:u10000"
         let convs = [
+            CCConversation(convId: dOfficial, type: "direct", title: nil,
+                           peer: CCPeer(id: officialId, nickname: official.nickname, remark: nil,
+                                        avatar: official.avatar, avatarImage: nil, online: true,
+                                        account: official.account, official: true, officialTitle: "官方",
+                                        vip: nil, rainbow: nil),
+                           lastMessage: msg("s0", dOfficial, officialId, "CC 官方团队", "text",
+                                            "欢迎使用 CC，功能介绍与隐私说明都在这里", 600),
+                           unread: 0, updatedAt: now - 600 * 1000, reads: nil),
             CCConversation(convId: dMom, type: "direct", title: nil,
                            peer: CCPeer(id: mom.id, nickname: mom.nickname, remark: mom.remark,
                                         avatar: mom.avatar, avatarImage: nil, online: true,
@@ -125,6 +134,8 @@ enum CCSimSeed {
         db.saveConversations(convs)
 
         db.saveMessages([
+            msg("s0", dOfficial, officialId, "CC 官方团队", "text",
+                "欢迎使用 CC，功能介绍与隐私说明都在这里", 600),
             msg("s1", dMom, mom.id, "妈妈", "text", "周末回来吗", 600),
             msg("s2", dMom, meId, "林知夏", "text", "回，周六下午到", 540),
             msg("s3", dMom, mom.id, "妈妈", "text", "好，我炖排骨", 300),

@@ -784,6 +784,10 @@ struct NearbyPage: View {
         }
         .background(CC.bg)
         .task {
+            #if targetEnvironment(simulator)
+            // 模拟器里定位不会回调，直接用演示数据
+            if CCSimDemo.on { await load(); return }
+            #endif
             loc.onUpdate = { lat, lon in
                 Task {
                     try? await CCAPI.shared.reportGeo(lat: lat, lon: lon, city: nil)

@@ -6,7 +6,7 @@ import UIKit
 struct MeView: View {
     @EnvironmentObject private var engine: SyncEngine
     @EnvironmentObject private var nav: CCNav
-    @State private var showBalance = false
+    @State private var showBalance = true
     @State private var cardCount: Int = 0
 
     private var me: CCUser? { engine.me }

@@ -238,9 +238,6 @@ private struct SessionRow: View {
                             .offset(x: 1, y: 1)
                     }
                 }
-                if row.unread > 0 {
-                    CCBadge(count: row.unread).offset(x: 8, y: -6)
-                }
             }
             VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 5) {
@@ -260,6 +257,12 @@ private struct SessionRow: View {
         .padding(.horizontal, 14)
         .frame(height: 68)
         .contentShape(Rectangle())
+        // 网页版未读角标在行的右下角（.conv .badge right:12px bottom:10px），不压头像
+        .overlay(alignment: .bottomTrailing) {
+            if row.unread > 0 {
+                CCBadge(count: row.unread).offset(x: -14, y: -12)
+            }
+        }
         .overlay(CCDivider(inset: 72), alignment: .bottom)
     }
 
