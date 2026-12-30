@@ -164,6 +164,12 @@ final class CCAPI {
         _ = try await call("/moments/like", method: "POST", body: ["id": id], as: CCEmpty.self)
     }
 
+    /// 朋友圈评论（网页版 api('/moments/comment')）
+    func commentMoment(id: String, text: String) async throws {
+        _ = try await call("/moments/comment", method: "POST",
+                           body: ["id": id, "text": text], as: CCEmpty.self)
+    }
+
     func square(before: Int? = nil, limit: Int = 40) async throws -> CCSquarePage {
         var q = ["limit": String(limit)]
         if let b = before, b > 0 { q["before"] = String(b) }

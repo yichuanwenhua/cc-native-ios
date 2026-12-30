@@ -1239,7 +1239,9 @@ struct MomentsPage: View {
                     cover
                     LazyVStack(spacing: 0) {
                         ForEach(moments) { m in
-                            MomentCard(moment: m, mine: m.from == engine.myId, onLike: { like(m) })
+                            MomentCard(moment: m, mine: m.from == engine.myId,
+                                       onLike: { like(m) },
+                                       onComment: { text in comment(m, text) })
                             Rectangle().fill(CC.line).frame(height: 0.5)
                         }
                         if moments.isEmpty && !loading {
@@ -1437,6 +1439,15 @@ struct MomentsPage: View {
         }
     }
 
+    private func comment(_ m: CCMoment, _ text: String) {
+        Task {
+            do {
+                try await CCAPI.shared.commentMoment(id: m.id, text: text)
+                await load()
+            } catch { engine.toast = error.localizedDescription }
+        }
+    }
+
     private func publish() {
         Task {
             var urls: [String] = []
@@ -1462,16 +1473,29 @@ private struct MomentCard: View {
     var moment: CCMoment
     var mine: Bool
     var onLike: () -> Void
+    var onComment: (String) -> Void
+
+    @State private var cmtOpen = false
+    @State private var cmtDraft = ""
+
+    private var likeNames: String {
+        (moment.likes ?? []).compactMap { $0.name }.joined(separator: "、")
+    }
 
     var body: some View {
         HStack(alignment: .top, spacing: 10) {
             CCAvatar(url: moment.fromAvatarImage, name: moment.fromName ?? "用户", size: 40)
             VStack(alignment: .leading, spacing: 6) {
-                HStack(spacing: 5) {
-                    Text(moment.fromName ?? "用户")
-                        .font(.system(size: 14, weight: .medium)).foregroundColor(CC.text)
-                    if moment.vip == true { CCVIPTag(label: moment.vipLabel ?? "VIP") }
-                    if moment.official == true { CCOfficialTag(type: moment.officialType ?? "platform") }
+                // 头像右侧：昵称（+会员标/官方标）在上，时间在下（网页版 .mo-who）
+                VStack(alignment: .leading, spacing: 2) {
+                    HStack(spacing: 5) {
+                        Text(moment.fromName ?? "用户")
+                            .font(.system(size: 14, weight: .medium)).foregroundColor(CC.text)
+                        if moment.vip == true { CCVIPTag(label: moment.vipLabel ?? "VIP") }
+                        if moment.official == true { CCOfficialTag(type: moment.officialType ?? "platform") }
+                    }
+                    Text(CCTime.short(moment.at))
+                        .font(.system(size: 11)).foregroundColor(CC.text3)
                 }
                 if let t = moment.text, !t.isEmpty {
                     Text(t).font(.system(size: 14.5)).foregroundColor(CC.text)
@@ -1492,22 +1516,66 @@ private struct MomentCard: View {
                         }
                     }
                 }
-                HStack(spacing: 14) {
-                    Text(CCTime.short(moment.at)).font(.system(size: 11)).foregroundColor(CC.text3)
-                    Spacer()
+                // 点赞名单（网页版 .mo-likes：心形 + 名字）
+                if !likeNames.isEmpty {
+                    HStack(spacing: 4) {
+                        CCIconView("i-heart", size: 12, color: CC.green)
+                        Text(likeNames).font(.system(size: 12)).foregroundColor(CC.green)
+                            .lineLimit(2)
+                    }
+                    .padding(.horizontal, 8).padding(.vertical, 5)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(CC.green.opacity(0.08))
+                    .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+                }
+                // 操作行：赞 / 评论（网页版 .mo-acts）
+                HStack(spacing: 18) {
+                    Spacer(minLength: 0)
                     Button(action: onLike) {
                         HStack(spacing: 4) {
                             CCIconView("i-heart", size: 14, color: CC.text3)
-                                .font(.system(size: 12)).foregroundColor(CC.text3)
-                            Text("\(moment.likes?.count ?? 0)").font(.system(size: 11)).foregroundColor(CC.text3)
+                            Text(moment.likes?.isEmpty == false ? "\(moment.likes?.count ?? 0)" : "赞")
+                                .font(.system(size: 11.5)).foregroundColor(CC.text3)
+                        }
+                    }
+                    Button {
+                        withAnimation(.easeOut(duration: 0.16)) { cmtOpen.toggle() }
+                    } label: {
+                        HStack(spacing: 4) {
+                            CCIconView("i-message-circle", size: 14, color: CC.text3)
+                            Text(moment.comments?.isEmpty == false ? "\(moment.comments?.count ?? 0)" : "评论")
+                                .font(.system(size: 11.5)).foregroundColor(CC.text3)
+                        }
+                    }
+                }
+                if cmtOpen {
+                    HStack(spacing: 8) {
+                        TextField("说点什么…", text: $cmtDraft)
+                            .font(.system(size: 13))
+                            .padding(.horizontal, 10).frame(height: 32)
+                            .background(CC.hover)
+                            .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                        Button {
+                            let t = cmtDraft.trimmingCharacters(in: .whitespacesAndNewlines)
+                            guard !t.isEmpty else { return }
+                            cmtDraft = ""
+                            cmtOpen = false
+                            onComment(t)
+                        } label: {
+                            Text("发送").font(.system(size: 13, weight: .medium)).foregroundColor(.white)
+                                .padding(.horizontal, 12).frame(height: 32)
+                                .background(CC.green)
+                                .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
                         }
                     }
                 }
                 if let comments = moment.comments, !comments.isEmpty {
                     VStack(alignment: .leading, spacing: 3) {
                         ForEach(comments, id: \.id) { c in
-                            Text("\(c.name ?? "")：\(c.text ?? "")")
-                                .font(.system(size: 12)).foregroundColor(CC.text2)
+                            (Text("\(c.name ?? "")：").foregroundColor(CC.text3)
+                             + Text(c.text ?? "").foregroundColor(CC.text))
+                                .font(.system(size: 12))
+                                .frame(maxWidth: .infinity, alignment: .leading)
                         }
                     }
                     .padding(8)
