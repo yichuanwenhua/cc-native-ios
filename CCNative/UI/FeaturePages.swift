@@ -79,7 +79,6 @@ struct ProfilePage: View {
                         .padding(.leading, 16)
                         .offset(y: 33)
                 }
-                .clipped()
 
             VStack(alignment: .leading, spacing: 6) {
                 // 昵称贴着头像右侧，与 CC 号上下两行
