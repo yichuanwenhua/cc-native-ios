@@ -108,7 +108,7 @@ enum CCSimDemo {
         func m(_ id: String, _ from: String, _ name: String, _ avatar: Int,
                _ text: String, _ ago: Int, vip: Bool = false) -> CCSquareMessage {
             CCSquareMessage(id: id, from: from, type: "text", text: text, url: nil,
-                            recalled: false, createdAt: now - ago, fromName: name,
+                            recalled: false, createdAt: now - ago * 60 * 1000, fromName: name,
                             fromAvatar: avatar, fromAvatarImage: nil, vip: vip, official: false)
         }
         return ([
@@ -123,11 +123,11 @@ enum CCSimDemo {
 
     static func wallet() -> (Double, [CCWalletTxn]) {
         let txns = [
-            CCWalletTxn(id: "w1", kind: "checkin", amount: 50, balance: 128800, note: "每日签到", at: now - 360 * 10000 * 1000),
-            CCWalletTxn(id: "w2", kind: "refund", amount: 1200, balance: 128750, note: "订单退款", at: now - 8640 * 10000 * 1000),
-            CCWalletTxn(id: "w3", kind: "pay", amount: -600, balance: 127550, note: "给嘉嘉发的红包", at: now - 17280 * 10000 * 1000),
+            CCWalletTxn(id: "w1", kind: "checkin", amount: 50, balance: 128800, note: "每日签到", at: now - 3600 * 1000),
+            CCWalletTxn(id: "w2", kind: "refund", amount: 1200, balance: 128750, note: "订单退款", at: now - 40 * 86400 * 1000),
+            CCWalletTxn(id: "w3", kind: "pay", amount: -600, balance: 127550, note: "给嘉嘉发的红包", at: now - 200 * 86400 * 1000),
         ]
-        return (8800, txns)
+        return (128800, txns)
     }
 }
 #endif
