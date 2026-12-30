@@ -189,7 +189,12 @@ struct ChatView: View {
             }
         }
         .onAppear {
+            #if targetEnvironment(simulator)
+            // 模拟器截图不要弹麦克风授权框（会把后面几张图全压住）
+            if !CCSimSeed.enabled { recorder.requestPermission() }
+            #else
             recorder.requestPermission()
+            #endif
             if isGroup { loadGroup() }
         }
         .onChange(of: showGroupSettings) { v in

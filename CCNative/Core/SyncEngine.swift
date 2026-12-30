@@ -36,7 +36,18 @@ final class SyncEngine: ObservableObject {
 
     func boot() {
         #if targetEnvironment(simulator)
-        if CCSimSeed.enabled { reloadLocal(); return }
+        // 截图二进制：只读本地演示库，一个网络请求都不发（假 token 会被服务端 401，导致顶部弹「登录已失效」）
+        if CCSimSeed.enabled {
+            booted = true
+            CCSimSeed.installIfNeeded()
+            LocalDB.shared.open()
+            if let json = LocalDB.shared.meta("me"), let data = json.data(using: .utf8),
+               let u = try? JSONDecoder().decode(CCUser.self, from: data) {
+                me = u
+            }
+            reloadLocal()
+            return
+        }
         #endif
         guard !booted else { return }
         booted = true
@@ -107,6 +118,9 @@ final class SyncEngine: ObservableObject {
     }
 
     func refreshIfNeeded() {
+        #if targetEnvironment(simulator)
+        if CCSimSeed.enabled { return }
+        #endif
         guard isLoggedIn else { return }
         Task {
             do {
@@ -119,6 +133,9 @@ final class SyncEngine: ObservableObject {
     }
 
     func deltaSync() async {
+        #if targetEnvironment(simulator)
+        if CCSimSeed.enabled { return }
+        #endif
         guard isLoggedIn, !syncing else { return }
         syncing = true
         defer { syncing = false }

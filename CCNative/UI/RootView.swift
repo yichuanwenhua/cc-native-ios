@@ -66,6 +66,15 @@ struct RootView: View {
     }()
     @State private var showOnboarding = false
 
+    /// 模拟器截图专用：假 token 打接口必然 401，这类报错浮条不显示，否则压住整页内容
+    private var suppressToast: Bool {
+        #if targetEnvironment(simulator)
+        return CCSimSeed.enabled
+        #else
+        return false
+        #endif
+    }
+
     init() {
         #if targetEnvironment(simulator)
         CCSimSeed.installIfNeeded()
@@ -87,7 +96,7 @@ struct RootView: View {
                 CallOverlayHost()
             }
 
-            if let toast = engine.toast {
+            if let toast = engine.toast, !suppressToast {
                 VStack {
                     CCToast(text: toast)
                     Spacer()
@@ -115,6 +124,7 @@ struct RootView: View {
             // 截图专用二进制：无视登录态直接进主界面，否则每张截图都是登录页
             if CCSimSeed.enabled {
                 loggedIn = true
+                engine.boot()
                 engine.reloadLocal()
                 Task { await applySimRoute() }
             } else {

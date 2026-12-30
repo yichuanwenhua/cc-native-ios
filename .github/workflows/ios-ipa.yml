@@ -152,7 +152,12 @@ jobs:
           fi
           xcrun simctl status_bar "$UDID" override --time "9:41" --batteryState charged --batteryLevel 100 --wifiBars 3 --cellularBars 4
           APP="$RUNNER_TEMP/dd/Build/Products/Debug-iphonesimulator/CCNative.app"
+          xcrun simctl uninstall "$UDID" cn.yccmhq.cc 2>/dev/null || true
           xcrun simctl install "$UDID" "$APP"
+          # 把相机/麦克风/相册/定位等系统权限预先授好，避免授权弹窗压在截图上
+          xcrun simctl privacy "$UDID" grant all cn.yccmhq.cc || true
+          xcrun simctl privacy "$UDID" grant microphone cn.yccmhq.cc || true
+          xcrun simctl privacy "$UDID" grant camera cn.yccmhq.cc || true
           mkdir -p shots
           capture() {
             route="$1"; name="$2"; wait="${3:-4}"

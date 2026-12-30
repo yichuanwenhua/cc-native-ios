@@ -19,16 +19,21 @@ enum CCSimSeed {
 
     private static let meId = "u101"
     private static let officialId = "u10000"
-    private static let flag = "cc.sim.seeded.v3"
+    private static let flag = "cc.sim.seeded.v4"
 
     static func installIfNeeded() {
         guard enabled else { return }
         CCAPI.token = "sim-token"
         CCConfig.onboardingDone = true
+
+        // 关键：根视图 init 时数据库还没 open，之前直接写库会全部静默失败（列表空就是这么来的）
+        let db = LocalDB.shared
+        db.open()
+        if UserDefaults.standard.string(forKey: flag) == nil, !db.conversations().isEmpty {
+            UserDefaults.standard.set("1", forKey: flag)
+        }
         guard UserDefaults.standard.string(forKey: flag) == nil else { return }
         UserDefaults.standard.set("1", forKey: flag)
-
-        let db = LocalDB.shared
         let me = CCUser(id: meId, account: "88888888", nickname: "林知夏",
                         signature: "在路上，也在这里", region: "福建 泉州", avatar: 3,
                         avatarImage: nil, balance: 128800, lucky: true, official: false,
@@ -132,6 +137,14 @@ enum CCSimSeed {
             msg("s10", gTeam, jia.id, "嘉嘉", "text", "@林知夏 明天的评审你来讲？", 1800),
             msg("s11", dBo, bo.id, "阿博", "call", "", 3600, dur: 0),
         ])
+
+        // 写盘后自检：数量对不上就清掉标记，下次启动重来，避免拿一份空库去截图
+        let convCount = db.conversations().count
+        let friendCount = db.friends().count
+        print("[CCSimSeed] conversations=\(convCount) friends=\(friendCount) db=\(db.databasePath)")
+        if convCount == 0 || friendCount == 0 {
+            UserDefaults.standard.removeObject(forKey: flag)
+        }
     }
 }
 #endif
