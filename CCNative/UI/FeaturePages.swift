@@ -1080,30 +1080,162 @@ struct MomentsPage: View {
     @State private var picks: [PhotosPickerItem] = []
     @State private var loading = true
 
+    @State private var showCoverEdit = false
+    @State private var coverPick: PhotosPickerItem? = nil
+    @State private var barSolid = false
+
     var body: some View {
-        VStack(spacing: 0) {
-            CCPageHeader(title: "朋友圈", onBack: onBack) {
-                Button { composing = true } label: {
-                    CCIconView("i-pencil", size: 19, color: CC.text)
-                }
-            }
+        ZStack(alignment: .top) {
             ScrollView {
-                LazyVStack(spacing: 0) {
-                    ForEach(moments) { m in
-                        MomentCard(moment: m, mine: m.from == engine.myId, onLike: { like(m) })
-                        Rectangle().fill(CC.line).frame(height: 0.5)
+                VStack(spacing: 0) {
+                    cover
+                    LazyVStack(spacing: 0) {
+                        ForEach(moments) { m in
+                            MomentCard(moment: m, mine: m.from == engine.myId, onLike: { like(m) })
+                            Rectangle().fill(CC.line).frame(height: 0.5)
+                        }
+                        if moments.isEmpty && !loading {
+                            Text("还没有动态，发一条吧").font(.system(size: 13))
+                                .foregroundColor(CC.text3).padding(.top, 60)
+                        }
                     }
-                    if moments.isEmpty && !loading {
-                        Text("还没有动态，发一条吧").font(.system(size: 13))
-                            .foregroundColor(CC.text3).padding(.top, 60)
-                    }
+                    .background(CC.card)
+                    .background(
+                        GeometryReader { g in
+                            Color.clear.preference(key: MoScrollKey.self,
+                                                   value: g.frame(in: .named("mo")).minY)
+                        }
+                    )
                 }
             }
-            .background(CC.card)
+            .coordinateSpace(name: "mo")
+            .onPreferenceChange(MoScrollKey.self) { y in
+                let solid = y < -180
+                if solid != barSolid { withAnimation(.easeOut(duration: 0.18)) { barSolid = solid } }
+            }
+            .background(CC.bg)
+            .ignoresSafeArea(edges: .top)
+
+            topBar
         }
-        .background(CC.bg)
         .task { await load() }
         .sheet(isPresented: $composing) { composer }
+        .onChange(of: coverPick) { item in
+            guard let item else { return }
+            Task {
+                if let data = try? await item.loadTransferable(type: Data.self),
+                   let img = UIImage(data: data),
+                   let jpg = img.jpegData(compressionQuality: 0.8) {
+                    try? await CCAPI.shared.updateCover(jpeg: jpg)
+                    engine.reloadLocal()
+                    await load()
+                }
+                coverPick = nil
+                showCoverEdit = false
+            }
+        }
+    }
+
+    // MARK: 顶部透明标题栏（下滑吸顶变实）
+    private var topBar: some View {
+        HStack(spacing: 6) {
+            Button { onBack() } label: {
+                CCIconView("i-chevron-left", size: 22, color: .white)
+                    .frame(width: 40, height: 40)
+            }
+            Text("朋友圈")
+                .font(.system(size: 17, weight: .semibold))
+                .foregroundColor(.white)
+                .shadow(color: .black.opacity(0.35), radius: 6, y: 1)
+            Spacer()
+            Button { composing = true } label: {
+                CCIconView("i-camera", size: 21, color: .white)
+                    .frame(width: 40, height: 40)
+            }
+        }
+        .padding(.horizontal, 6)
+        .padding(.top, 4)
+        .background(
+            Group {
+                if barSolid {
+                    Rectangle().fill(.ultraThinMaterial)
+                        .overlay(Rectangle().fill(CC.line).frame(height: 0.5), alignment: .bottom)
+                } else {
+                    LinearGradient(colors: [.black.opacity(0.34), .clear],
+                                   startPoint: .top, endPoint: .bottom)
+                }
+            }
+            .ignoresSafeArea(edges: .top)
+        )
+        .overlay(
+            Group {
+                if barSolid {
+                    Text("朋友圈").font(.system(size: 17, weight: .semibold)).foregroundColor(CC.text)
+                } else { EmptyView() }
+            }
+        )
+    }
+
+    // MARK: 封面（微信形态：背景 + 右下昵称/签名/头像）
+    private var cover: some View {
+        ZStack(alignment: .bottom) {
+            coverImage
+            LinearGradient(colors: [.black.opacity(0.10), .black.opacity(0.55)],
+                           startPoint: .center, endPoint: .bottom)
+            VStack(alignment: .leading, spacing: 0) {
+                HStack(alignment: .bottom, spacing: 12) {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(engine.me?.displayName ?? "我")
+                            .font(.system(size: 19, weight: .semibold))
+                            .foregroundColor(.white)
+                        Text((engine.me?.signature?.isEmpty == false ? engine.me!.signature! : "还没有签名"))
+                            .font(.system(size: 12)).foregroundColor(.white.opacity(0.82))
+                            .lineLimit(1)
+                    }
+                    Spacer(minLength: 8)
+                    CCAvatar(url: engine.me?.avatarImage, name: engine.me?.displayName ?? "我", size: 56)
+                        .overlay(RoundedRectangle(cornerRadius: 10).stroke(.white.opacity(0.85), lineWidth: 1.6))
+                }
+                .padding(.horizontal, 16)
+                .padding(.bottom, 16)
+            }
+        }
+        .frame(height: 260)
+        .overlay(alignment: .topTrailing) {
+            if showCoverEdit {
+                PhotosPicker(selection: $coverPick, matching: .images) {
+                    HStack(spacing: 5) {
+                        CCIconView("i-image", size: 14, color: .white)
+                        Text("更换背景").font(.system(size: 12, weight: .medium)).foregroundColor(.white)
+                    }
+                    .padding(.horizontal, 10).frame(height: 30)
+                    .background(.black.opacity(0.42))
+                    .clipShape(Capsule())
+                }
+                .padding(.top, 58).padding(.trailing, 14)
+            }
+        }
+        .contentShape(Rectangle())
+        .onTapGesture { withAnimation(.easeOut(duration: 0.16)) { showCoverEdit.toggle() } }
+        .clipped()
+    }
+
+    private var coverImage: some View {
+        let cv = engine.me?.cover?.stringValue ?? ""
+        return Group {
+            if cv.hasPrefix("http") {
+                AsyncImage(url: URL(string: cv)) { img in
+                    img.resizable().aspectRatio(contentMode: .fill)
+                } placeholder: {
+                    LinearGradient(colors: [CC.green.opacity(0.85), CC.green.opacity(0.45)],
+                                   startPoint: .topLeading, endPoint: .bottomTrailing)
+                }
+            } else {
+                LinearGradient(colors: [Color(hexInt: 0x2B6CB0), Color(hexInt: 0x1C3D5A)],
+                               startPoint: .topLeading, endPoint: .bottomTrailing)
+            }
+        }
+        .frame(height: 260)
     }
 
     private var composer: some View {
@@ -1236,4 +1368,12 @@ private struct MomentCard: View {
         }
         .padding(14)
     }
+}
+
+
+// MARK: - 朋友圈滚动位置
+
+struct MoScrollKey: PreferenceKey {
+    static var defaultValue: CGFloat = 0
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = nextValue() }
 }
