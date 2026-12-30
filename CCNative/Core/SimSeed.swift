@@ -20,6 +20,9 @@ enum CCSimSeed {
     /// 截图「搜索聊天记录」时预填的关键词
     static var searchQuery: String { route == "search" ? "周末" : "" }
 
+    /// 截图「会话列表里直接搜索」时预填的关键词
+    static var listSearchQuery: String { route == "listsearch" ? "周末" : "" }
+
     private static let meId = "u101"
     private static let officialId = "u10000"
     private static let flag = "cc.sim.seeded.v4"

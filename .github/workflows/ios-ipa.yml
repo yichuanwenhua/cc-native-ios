@@ -200,6 +200,7 @@ jobs:
           capture "addfriend" "21-添加好友" 3
           capture "edit" "22-编辑资料" 3
           capture "cards" "23-我的会员卡" 3
+          capture "listsearch" "24-会话列表搜索" 6
           ls -l shots
 
       - uses: actions/upload-artifact@v4

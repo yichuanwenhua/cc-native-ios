@@ -8,6 +8,9 @@ struct SessionListView: View {
     @State private var keyword = ""
     @State private var searching = false
     @State private var searchHits: [CCSearchUser] = []
+    @State private var msgHits: [CCSearchMsgHit] = []
+    @State private var msgBusy = false
+    @State private var searchTask: Task<Void, Never>? = nil
     @State private var showNewGroup = false
     @State private var remarkRow: ConvRow? = nil
     @State private var remarkText = ""
@@ -33,6 +36,15 @@ struct SessionListView: View {
             }
         }
         .background(CC.bg)
+        .onAppear {
+            #if targetEnvironment(simulator)
+            if keyword.isEmpty, !CCSimSeed.listSearchQuery.isEmpty {
+                keyword = CCSimSeed.listSearchQuery
+                searching = true
+                debounceSearch()
+            }
+            #endif
+        }
         .sheet(isPresented: $showNewGroup) {
             NewGroupSheet(friends: engine.friends) { convId in
                 showNewGroup = false
@@ -88,10 +100,17 @@ struct SessionListView: View {
                     .font(.system(size: 13.5))
                     .onSubmit { runSearch() }
                     .onChange(of: keyword) { v in
-                        if v.isEmpty { searchHits = [] }
+                        if v.isEmpty {
+                            searchHits = []
+                            msgHits = []
+                            msgBusy = false
+                            searchTask?.cancel()
+                        } else {
+                            debounceSearch()
+                        }
                     }
                     if !keyword.isEmpty {
-                        Button { keyword = ""; searchHits = [] } label: {
+                        Button { keyword = ""; searchHits = []; msgHits = [] } label: {
                             CCIconView("i-x", size: 15, color: CC.text3)
                                 .font(.system(size: 13))
                                 .foregroundColor(CC.text3)
@@ -173,39 +192,143 @@ struct SessionListView: View {
         .refreshable { engine.refreshIfNeeded() }
     }
 
+    private var kw: String { keyword.trimmingCharacters(in: .whitespacesAndNewlines) }
+
+    /// 网页版 renderSearchResults：先「好友」，再「聊天记录（N）」
     private var searchResults: some View {
         ScrollView {
             LazyVStack(spacing: 0) {
-                ForEach(searchHits) { u in
-                    Button {
-                        nav.push(.profile(u.id))
-                    } label: {
-                        HStack(spacing: 12) {
-                            CCAvatar(url: u.avatarImage, name: u.nickname ?? u.account ?? "用户", size: 44)
-                            VStack(alignment: .leading, spacing: 3) {
-                                HStack(spacing: 5) {
-                                    Text(u.nickname ?? u.account ?? "用户")
-                                        .font(.system(size: 16)).foregroundColor(CC.text)
-                                    if u.official == true { CCOfficialTag() }
-                                }
-                                Text("CC号 \(u.account ?? "")")
-                                    .font(.system(size: 12)).foregroundColor(CC.text3)
-                            }
-                            Spacer()
-                        }
-                        .padding(.horizontal, 14).frame(height: 64)
-                        .contentShape(Rectangle())
-                    }
-                    .buttonStyle(CCRowButtonStyle())
-                    CCDivider(inset: 70)
+                if !searchHits.isEmpty {
+                    sectionHeader("好友")
+                    ForEach(searchHits) { u in friendHitRow(u) }
                 }
-                if searchHits.isEmpty {
-                    Text("输入 CC 号精确搜索")
-                        .font(.system(size: 14)).foregroundColor(CC.text3).padding(.top, 60)
+                sectionHeader(msgHits.isEmpty ? "聊天记录" : "聊天记录（\(msgHits.count)）")
+                if msgBusy {
+                    Text("正在搜索聊天记录…")
+                        .font(.system(size: 13)).foregroundColor(CC.text3)
+                        .frame(maxWidth: .infinity).padding(.vertical, 24)
+                } else {
+                    ForEach(msgHits) { h in msgHitRow(h) }
+                    if msgHits.isEmpty {
+                        Text(searchHits.isEmpty ? "没有找到「\(kw)」相关的好友或聊天记录" : "聊天记录里没有匹配内容")
+                            .font(.system(size: 13)).foregroundColor(CC.text3)
+                            .frame(maxWidth: .infinity).padding(.vertical, 24)
+                    }
                 }
             }
         }
         .background(CC.card)
+    }
+
+    private func sectionHeader(_ t: String) -> some View {
+        Text(t)
+            .font(.system(size: 12, weight: .medium)).foregroundColor(CC.text3)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 14).padding(.top, 10).padding(.bottom, 6)
+            .background(CC.bg)
+    }
+
+    private func friendHitRow(_ u: CCSearchUser) -> some View {
+        Button { nav.push(.profile(u.id)) } label: {
+            HStack(spacing: 12) {
+                CCAvatar(url: u.avatarImage, name: u.nickname ?? u.account ?? "用户", size: 44)
+                VStack(alignment: .leading, spacing: 3) {
+                    HStack(spacing: 5) {
+                        highlight(u.nickname ?? u.account ?? "用户")
+                            .font(.system(size: 16))
+                        if u.official == true { CCOfficialTag() }
+                    }
+                    Text("CC号 \(u.account ?? "")")
+                        .font(.system(size: 12)).foregroundColor(CC.text3)
+                }
+                Spacer()
+            }
+            .padding(.horizontal, 14).frame(height: 64)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(CCRowButtonStyle())
+        CCDivider(inset: 70)
+    }
+
+    private func msgHitRow(_ h: CCSearchMsgHit) -> some View {
+        Button {
+            if let c = h.convId { nav.select(c) }
+        } label: {
+            HStack(alignment: .top, spacing: 12) {
+                CCAvatar(url: nil, name: h.title ?? h.fromName ?? "会话", size: 40)
+                VStack(alignment: .leading, spacing: 4) {
+                    HStack {
+                        Text(h.title ?? h.fromName ?? "会话")
+                            .font(.system(size: 14.5, weight: .medium)).foregroundColor(CC.text)
+                        Spacer()
+                        if let at = h.createdAt {
+                            Text(CCTime.short(at)).font(.system(size: 11)).foregroundColor(CC.text3)
+                        }
+                    }
+                    highlight(h.text ?? "[非文本消息]")
+                        .font(.system(size: 13)).foregroundColor(CC.text2)
+                        .lineLimit(2)
+                        .multilineTextAlignment(.leading)
+                }
+            }
+            .padding(.horizontal, 14).padding(.vertical, 9)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(CCRowButtonStyle())
+        CCDivider(inset: 66)
+    }
+
+    /// 关键词绿色标亮（对应网页版 hlText）
+    private func highlight(_ text: String) -> Text {
+        let q = kw
+        guard !q.isEmpty else { return Text(text) }
+        var parts: [Text] = []
+        var rest = text[...]
+        while let r = rest.range(of: q, options: .caseInsensitive) {
+            parts.append(Text(String(rest[rest.startIndex..<r.lowerBound])))
+            parts.append(Text(String(rest[r])).foregroundColor(CC.green))
+            rest = rest[r.upperBound...]
+        }
+        parts.append(Text(String(rest)))
+        return parts.reduce(Text(""), +)
+    }
+
+    private func debounceSearch() {
+        searchTask?.cancel()
+        let q = kw
+        guard !q.isEmpty else { return }
+        msgBusy = true
+        searchTask = Task {
+            try? await Task.sleep(nanoseconds: 240_000_000)
+            if Task.isCancelled { return }
+            // 好友：本地按昵称 / CC 号筛（网页版 searchFriendList 同样是本地过滤）
+            let k = q.lowercased()
+            let local = engine.friends.filter {
+                $0.displayName.lowercased().contains(k) || ($0.account ?? "").lowercased().contains(k)
+            }
+            #if targetEnvironment(simulator)
+            if CCSimSeed.enabled {
+                searchHits = local.map {
+                    CCSearchUser(id: $0.id, account: $0.account, nickname: $0.nickname,
+                                 avatar: $0.avatar, avatarImage: $0.avatarImage, official: $0.official,
+                                 isFriend: true, pending: false, incoming: false)
+                }
+                msgHits = CCSimDemo.searchHits(q)
+                msgBusy = false
+                return
+            }
+            #endif
+            do {
+                let users = try await CCAPI.shared.searchUsers(account: q)
+                if !Task.isCancelled { searchHits = users }
+            } catch { if !Task.isCancelled { searchHits = [] } }
+            do {
+                let hits = try await CCAPI.shared.searchMessages(q: q)
+                if !Task.isCancelled { msgHits = hits }
+            } catch { if !Task.isCancelled { msgHits = [] } }
+            msgBusy = false
+        }
     }
 
     private func runSearch() {
