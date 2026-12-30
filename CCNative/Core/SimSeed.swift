@@ -38,7 +38,7 @@ enum CCSimSeed {
                         signature: "在路上，也在这里", region: "福建 泉州", avatar: 3,
                         avatarImage: nil, balance: 128800, lucky: true, official: false,
                         officialType: nil, officialTitle: nil, vip: nil, cover: nil,
-                        createdAt: Int(Date().timeIntervalSince1970), online: true, remark: nil)
+                        createdAt: Int(Date().timeIntervalSince1970 * 1000), online: true, remark: nil)
         if let data = try? JSONEncoder().encode(me), let s = String(data: data, encoding: .utf8) {
             db.setMeta("me", s)
         }
@@ -70,7 +70,7 @@ enum CCSimSeed {
                           createdAt: 0, online: false, remark: nil)
         db.saveFriends([official, mom, chen, bo, jia, zhou])
 
-        let now = Int(Date().timeIntervalSince1970)
+        let now = Int(Date().timeIntervalSince1970 * 1000)
         func msg(_ id: String, _ conv: String, _ from: String, _ name: String,
                  _ type: String, _ text: String, _ ago: Int, dur: Int = 0) -> CCMessage {
             CCMessage(id: id, convId: conv, from: from, fromName: name, fromAvatar: nil,
@@ -94,25 +94,25 @@ enum CCSimSeed {
                                         avatar: mom.avatar, avatarImage: nil, online: true,
                                         account: mom.account, official: false, officialTitle: nil,
                                         vip: nil, rainbow: nil),
-                           lastMessage: msg("m1", dMom, mom.id, "妈妈", "text", "晚上回家吃饭吗", 120),
+                           lastMessage: msg("s4", dMom, mom.id, "妈妈", "text", "晚上回家吃饭吗", 120),
                            unread: 2, updatedAt: now - 120, reads: nil),
             CCConversation(convId: dChen, type: "direct", title: nil,
                            peer: CCPeer(id: chen.id, nickname: chen.nickname, remark: nil,
                                         avatar: chen.avatar, avatarImage: nil, online: false,
                                         account: chen.account, official: false, officialTitle: nil,
                                         vip: nil, rainbow: nil),
-                           lastMessage: msg("m2", dChen, meId, "林知夏", "text", "方案我看完了，明天给你回复", 900),
+                           lastMessage: msg("s7", dChen, meId, "林知夏", "text", "方案我看完了，明天给你回复", 900),
                            unread: 0, updatedAt: now - 900, reads: nil),
             CCConversation(convId: gTeam, type: "group", title: "产品小组",
                            peer: nil,
-                           lastMessage: msg("m3", gTeam, jia.id, "嘉嘉", "text", "@林知夏 明天的评审你来讲？", 1800),
+                           lastMessage: msg("s10", gTeam, jia.id, "嘉嘉", "text", "@林知夏 明天的评审你来讲？", 1800),
                            unread: 5, updatedAt: now - 1800, reads: nil),
             CCConversation(convId: dBo, type: "direct", title: nil,
                            peer: CCPeer(id: bo.id, nickname: bo.nickname, remark: nil,
                                         avatar: bo.avatar, avatarImage: nil, online: false,
                                         account: bo.account, official: false, officialTitle: nil,
                                         vip: nil, rainbow: nil),
-                           lastMessage: msg("m4", dBo, bo.id, "阿博", "call", "", 3600),
+                           lastMessage: msg("s11", dBo, bo.id, "阿博", "call", "", 3600),
                            unread: 0, updatedAt: now - 3600, reads: nil),
             CCConversation(convId: dJia, type: "direct", title: nil,
                            peer: CCPeer(id: jia.id, nickname: jia.nickname, remark: nil,

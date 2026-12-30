@@ -8,7 +8,8 @@ import Foundation
 enum CCSimDemo {
     static var on: Bool { CCSimSeed.enabled }
 
-    private static var now: Int { Int(Date().timeIntervalSince1970) }
+    /// 全站时间戳统一毫秒（网页版与原生 UI 都按毫秒解析）
+    private static var now: Int { Int(Date().timeIntervalSince1970 * 1000) }
 
     // MARK: - 附近的人
 
@@ -97,7 +98,7 @@ enum CCSimDemo {
             CCVipPlan(id: "p12", name: "12 个月", months: 12, price: 9600, note: "最划算"),
         ]
         let st = CCVipState(active: false, months: 0, days: 0, expireAt: nil, label: "未开通", rainbow: false)
-        return CCVipResp(vip: st, plans: plans, benefits: nil, balance: 88.00,
+        return CCVipResp(vip: st, plans: plans, benefits: nil, balance: 8800,
                          history: nil, cards: nil, cardCount: 0)
     }
 
@@ -122,11 +123,11 @@ enum CCSimDemo {
 
     static func wallet() -> (Double, [CCWalletTxn]) {
         let txns = [
-            CCWalletTxn(id: "w1", kind: "checkin", amount: 0.5, balance: 88.0, note: "每日签到", at: now - 3600),
-            CCWalletTxn(id: "w2", kind: "refund", amount: 12.0, balance: 87.5, note: "订单退款", at: now - 86400),
-            CCWalletTxn(id: "w3", kind: "pay", amount: -6.0, balance: 75.5, note: "给嘉嘉发的红包", at: now - 172800),
+            CCWalletTxn(id: "w1", kind: "checkin", amount: 50, balance: 8800, note: "每日签到", at: now - 3600 * 1000),
+            CCWalletTxn(id: "w2", kind: "refund", amount: 1200, balance: 8750, note: "订单退款", at: now - 86400 * 1000),
+            CCWalletTxn(id: "w3", kind: "pay", amount: -600, balance: 7550, note: "给嘉嘉发的红包", at: now - 172800 * 1000),
         ]
-        return (88.0, txns)
+        return (8800, txns)
     }
 }
 #endif

@@ -376,7 +376,7 @@ struct VipCenterPage: View {
                     .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
                 VStack(alignment: .leading, spacing: 2) {
                     Text("钱包余额").font(.system(size: 11)).foregroundColor(CC.text3)
-                    Text(String(format: "¥%.2f", state?.balance ?? 0))
+                    Text(String(format: "¥%.2f", (state?.balance ?? 0) / 100))
                         .font(.system(size: 15, weight: .semibold)).foregroundColor(CC.text)
                 }
                 Spacer()
@@ -550,7 +550,7 @@ struct VipCenterPage: View {
                     Text((active ? "续费后有效期至 " : "开通后有效期至 ") + expiryText(plan?.months ?? 1))
                         .font(.system(size: 10.5)).foregroundColor(CC.text3)
                     if short {
-                        Text("钱包余额 ¥\(String(format: "%.2f", state?.balance ?? 0))，不足")
+                        Text("钱包余额 ¥\(String(format: "%.2f", (state?.balance ?? 0) / 100))，不足")
                             .font(.system(size: 10.5)).foregroundColor(CC.danger)
                     }
                 }

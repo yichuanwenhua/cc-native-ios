@@ -159,8 +159,12 @@ jobs:
           xcrun simctl privacy "$UDID" grant microphone cn.yccmhq.cc || true
           xcrun simctl privacy "$UDID" grant camera cn.yccmhq.cc || true
           mkdir -p shots
+          # 第一次启动要建库 + 写演示数据，先跑一次热身，避免第一张截图拍到白屏
+          xcrun simctl launch "$UDID" cn.yccmhq.cc -ccSim 1 >/dev/null || true
+          sleep 10
+          xcrun simctl terminate "$UDID" cn.yccmhq.cc 2>/dev/null || true
           capture() {
-            route="$1"; name="$2"; wait="${3:-4}"
+            route="$1"; name="$2"; wait="${3:-5}"
             xcrun simctl terminate "$UDID" cn.yccmhq.cc 2>/dev/null || true
             xcrun simctl launch "$UDID" cn.yccmhq.cc -ccSim 1 -ccRoute "$route" >/dev/null
             sleep "$wait"
@@ -173,7 +177,7 @@ jobs:
           rm -f "shots/$name.err"
             echo "shot $name"
           }
-          capture "" "01-消息列表"
+          capture "" "01-消息列表" 8
           capture "chat" "02-聊天"
           capture "contacts" "03-通讯录"
           capture "discover" "04-发现" 3
