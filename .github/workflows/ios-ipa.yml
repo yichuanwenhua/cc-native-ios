@@ -141,7 +141,7 @@ jobs:
           echo "UDID=$UDID"
           xcrun simctl boot "$UDID" || true
           # bootstatus -b 在个别机型上会一直等不到 Booted，这里加硬超时 + 轮询兜底
-          if ! timeout 240 xcrun simctl bootstatus "$UDID" -b; then
+          if ! xcrun simctl bootstatus "$UDID" -b; then
             echo "bootstatus 超时，改用轮询"
             for i in $(seq 1 60); do
               st=$(xcrun simctl list devices | grep "$UDID" | sed -n 's/.*(\(.*\))/\1/p' | head -1)
@@ -159,9 +159,9 @@ jobs:
             xcrun simctl terminate "$UDID" cn.yccmhq.cc 2>/dev/null || true
             xcrun simctl launch "$UDID" cn.yccmhq.cc -ccSim 1 -ccRoute "$route" >/dev/null
             sleep "$wait"
-            if ! timeout 40 xcrun simctl io "$UDID" screenshot "shots/$name.png" 2>"shots/$name.err"; then
+            if ! xcrun simctl io "$UDID" screenshot "shots/$name.png" 2>"shots/$name.err"; then
             echo "shot $name 直连失败: $(tail -2 "shots/$name.err" | tr '\n' ' ')"
-            if ! timeout 40 xcrun simctl io booted screenshot "shots/$name.png" 2>>"shots/$name.err"; then
+            if ! xcrun simctl io booted screenshot "shots/$name.png" 2>>"shots/$name.err"; then
               echo "shot $name booted 兜底也失败: $(tail -2 "shots/$name.err" | tr '\n' ' ')"
             fi
           fi
