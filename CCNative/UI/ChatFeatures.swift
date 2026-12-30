@@ -736,82 +736,7 @@ struct SearchMessagesPage: View {
             searchBar
             ScrollView {
                 LazyVStack(spacing: 0) {
-                    if keyword.isEmpty {
-                        Text("搜索好友昵称 / CC 号\n也可以输入关键词，查找聊天记录")
-                            .font(.system(size: 13)).foregroundColor(CC.text3)
-                            .multilineTextAlignment(.center)
-                            .frame(maxWidth: .infinity)
-                            .padding(.top, 46)
-                    } else {
-                        if !friendHits.isEmpty {
-                            sectionHead("好友")
-                            ForEach(friendHits) { f in
-                                Button { nav.push(.profile(f.id)) } label: {
-                                    HStack(spacing: 12) {
-                                        CCAvatar(url: f.avatarImage, name: f.displayName, size: 42)
-                                        VStack(alignment: .leading, spacing: 3) {
-                                            HStack(spacing: 5) {
-                                                hlText(f.displayName, keyword)
-                                                    .font(.system(size: 15.5, weight: .medium))
-                                                if f.official { CCOfficialTag() }
-                                            }
-                                            Text("CC号：" + (f.account ?? "—"))
-                                                .font(.system(size: 12)).foregroundColor(CC.text3)
-                                        }
-                                        Spacer()
-                                    }
-                                    .padding(.horizontal, 14).padding(.vertical, 9)
-                                    .frame(maxWidth: .infinity, alignment: .leading)
-                                }
-                                .buttonStyle(CCRowButtonStyle())
-                                CCDivider().padding(.leading, 68)
-                            }
-                        }
-                        sectionHead("聊天记录" + (hits.isEmpty ? "" : "（\(hits.count)）"))
-                        if busy {
-                            HStack(spacing: 8) {
-                                ProgressView().scaleEffect(0.7)
-                                Text("正在搜索聊天记录…").font(.system(size: 13)).foregroundColor(CC.text3)
-                            }
-                            .frame(maxWidth: .infinity).padding(.vertical, 26)
-                        } else if hits.isEmpty {
-                            Text(friendHits.isEmpty
-                                 ? "没有找到「" + keyword + "」相关的好友或聊天记录"
-                                 : "聊天记录里没有匹配内容")
-                                .font(.system(size: 13)).foregroundColor(CC.text3)
-                                .frame(maxWidth: .infinity).padding(.top, 26)
-                        } else {
-                            ForEach(hits) { h in
-                                Button {
-                                    if let c = h.convId { nav.select(c) }
-                                } label: {
-                                    HStack(alignment: .top, spacing: 12) {
-                                        CCAvatar(url: nil, name: h.title ?? h.fromName ?? "会话", size: 40)
-                                        VStack(alignment: .leading, spacing: 4) {
-                                            HStack {
-                                                Text(h.title ?? h.fromName ?? "会话")
-                                                    .font(.system(size: 14.5, weight: .medium))
-                                                    .foregroundColor(CC.text)
-                                                Spacer()
-                                                if let at = h.createdAt {
-                                                    Text(CCTime.short(at))
-                                                        .font(.system(size: 11)).foregroundColor(CC.text3)
-                                                }
-                                            }
-                                            hlText(h.text ?? "[非文本消息]", keyword)
-                                                .font(.system(size: 13)).foregroundColor(CC.text2)
-                                                .lineLimit(2)
-                                                .multilineTextAlignment(.leading)
-                                        }
-                                    }
-                                    .padding(.horizontal, 14).padding(.vertical, 9)
-                                    .frame(maxWidth: .infinity, alignment: .leading)
-                                }
-                                .buttonStyle(CCRowButtonStyle())
-                                CCDivider().padding(.leading, 68)
-                            }
-                        }
-                    }
+                    content
                 }
             }
         }
@@ -825,6 +750,125 @@ struct SearchMessagesPage: View {
             #endif
         }
         .onChange(of: q) { _ in run(immediate: false) }
+    }
+
+    @ViewBuilder
+    private var content: some View {
+        if keyword.isEmpty {
+            Text("搜索好友昵称 / CC 号\n也可以输入关键词，查找聊天记录")
+                .font(.system(size: 13))
+                .foregroundColor(CC.text3)
+                .multilineTextAlignment(.center)
+                .frame(maxWidth: .infinity)
+                .padding(.top, 46)
+        } else {
+            if !friendHits.isEmpty {
+                friendsSection
+            }
+            recordsSection
+        }
+    }
+
+    private var friendsSection: some View {
+        VStack(spacing: 0) {
+            sectionHead("好友")
+            ForEach(friendHits) { f in friendRow(f) }
+        }
+    }
+
+    private func friendRow(_ f: CCUser) -> some View {
+        Button { nav.push(.profile(f.id)) } label: {
+            HStack(spacing: 12) {
+                CCAvatar(url: f.avatarImage, name: f.displayName, size: 42)
+                VStack(alignment: .leading, spacing: 3) {
+                    HStack(spacing: 5) {
+                        hlText(f.displayName, keyword)
+                            .font(.system(size: 15.5, weight: .medium))
+                        if f.official { CCOfficialTag() }
+                    }
+                    Text("CC号：" + (f.account ?? "—"))
+                        .font(.system(size: 12))
+                        .foregroundColor(CC.text3)
+                }
+                Spacer()
+            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 9)
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .buttonStyle(CCRowButtonStyle())
+    }
+
+    private var recordsHeadTitle: String {
+        hits.isEmpty ? "聊天记录" : "聊天记录（\(hits.count)）"
+    }
+
+    private var emptyResultText: String {
+        if friendHits.isEmpty {
+            return "没有找到「\(keyword)」相关的好友或聊天记录"
+        }
+        return "聊天记录里没有匹配内容"
+    }
+
+    private var recordsSection: some View {
+        VStack(spacing: 0) {
+            sectionHead(recordsHeadTitle)
+            if busy {
+                HStack(spacing: 8) {
+                    ProgressView().scaleEffect(0.7)
+                    Text("正在搜索聊天记录…")
+                        .font(.system(size: 13))
+                        .foregroundColor(CC.text3)
+                }
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 26)
+            } else if hits.isEmpty {
+                Text(emptyResultText)
+                    .font(.system(size: 13))
+                    .foregroundColor(CC.text3)
+                    .frame(maxWidth: .infinity)
+                    .padding(.top, 26)
+            } else {
+                ForEach(hits) { h in hitRow(h) }
+            }
+        }
+    }
+
+    private func hitRow(_ h: CCSearchMsgHit) -> some View {
+        Button {
+            if let c = h.convId { nav.select(c) }
+        } label: {
+            HStack(alignment: .top, spacing: 12) {
+                CCAvatar(url: nil, name: h.title ?? h.fromName ?? "会话", size: 40)
+                VStack(alignment: .leading, spacing: 4) {
+                    HStack {
+                        Text(h.title ?? h.fromName ?? "会话")
+                            .font(.system(size: 14.5, weight: .medium))
+                            .foregroundColor(CC.text)
+                        Spacer()
+                        timeText(h.createdAt)
+                    }
+                    hlText(h.text ?? "[非文本消息]", keyword)
+                        .font(.system(size: 13))
+                        .foregroundColor(CC.text2)
+                        .lineLimit(2)
+                        .multilineTextAlignment(.leading)
+                }
+            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 9)
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .buttonStyle(CCRowButtonStyle())
+    }
+
+    @ViewBuilder
+    private func timeText(_ at: Int?) -> some View {
+        if let at {
+            Text(CCTime.short(at))
+                .font(.system(size: 11))
+                .foregroundColor(CC.text3)
+        }
     }
 
     private var searchBar: some View {
