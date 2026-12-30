@@ -68,41 +68,45 @@ struct ProfilePage: View {
 
     private var coverCard: some View {
         VStack(spacing: 0) {
-            ZStack(alignment: .bottomLeading) {
-                LinearGradient(colors: [Color(red: 0.03, green: 0.16, blue: 0.15), CC.green.opacity(0.75)],
-                               startPoint: .topLeading, endPoint: .bottomTrailing)
-                    .frame(height: 120)
-                HStack(alignment: .bottom, spacing: 12) {
+            // 封面只有背景，头像压在封底并探出 1/3（网页版 .pf-cover）
+            LinearGradient(colors: [Color(red: 0.03, green: 0.16, blue: 0.15), CC.green.opacity(0.75)],
+                           startPoint: .topLeading, endPoint: .bottomTrailing)
+                .frame(height: 120)
+                .overlay(alignment: .bottomLeading) {
                     CCAvatar(url: user?.avatarImage, name: user?.displayName ?? "用户", size: 66, radius: 12)
                         .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous)
-                            .stroke(Color.white.opacity(0.6), lineWidth: 1.5))
-                        .offset(y: 26)
-                    VStack(alignment: .leading, spacing: 3) {
-                        HStack(spacing: 5) {
-                            Text(user?.displayName ?? "用户")
-                                .font(.system(size: 18, weight: .semibold)).foregroundColor(.white)
-                            if user?.isVIP == true { CCVIPTag() }
-                            if user?.isOfficialAccount == true { CCOfficialTag(type: user?.officialTypeValue ?? "platform") }
-                        }
-                        Text("CC号 \(user?.account ?? "")")
-                            .font(.system(size: 11)).foregroundColor(.white.opacity(0.85))
-                    }
-                    Spacer()
+                            .stroke(Color.white.opacity(0.75), lineWidth: 1.6))
+                        .padding(.leading, 16)
+                        .offset(y: 33)
                 }
-                .padding(.horizontal, 16)
-                .offset(y: 10)
-            }
-            .frame(height: 132)
+                .clipped()
 
             VStack(alignment: .leading, spacing: 6) {
-                Text(user?.signature?.isEmpty == false ? (user?.signature ?? "") : "这个人很懒，什么都没写")
-                    .font(.system(size: 13)).foregroundColor(CC.text2)
-                if let r = user?.region, !r.isEmpty {
-                    Text(r).font(.system(size: 11)).foregroundColor(CC.text3)
+                // 昵称贴着头像右侧，与 CC 号上下两行
+                VStack(alignment: .leading, spacing: 3) {
+                    HStack(spacing: 5) {
+                        Text(user?.displayName ?? "用户")
+                            .font(.system(size: 18, weight: .semibold)).foregroundColor(CC.text)
+                        if user?.isVIP == true { CCVIPTag() }
+                        if user?.isOfficialAccount == true { CCOfficialTag(type: user?.officialTypeValue ?? "platform") }
+                    }
+                    Text("CC号 \(user?.account ?? "")")
+                        .font(.system(size: 11)).foregroundColor(CC.text3)
                 }
+                .padding(.leading, 94)
+
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(user?.signature?.isEmpty == false ? (user?.signature ?? "") : "这个人很懒，什么都没写")
+                        .font(.system(size: 13)).foregroundColor(CC.text2)
+                    if let r = user?.region, !r.isEmpty {
+                        Text(r).font(.system(size: 11)).foregroundColor(CC.text3)
+                    }
+                }
+                .padding(.leading, 16)
+                .padding(.top, 4)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, 16).padding(.top, 16).padding(.bottom, 14)
+            .padding(.top, 40).padding(.trailing, 16).padding(.bottom, 14)
         }
         .ccCard()
         .padding(.horizontal, 12)
