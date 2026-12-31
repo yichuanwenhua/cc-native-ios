@@ -298,6 +298,18 @@ struct ChatView: View {
     // MARK: 消息列表
 
     /// 我发出的最后一条非系统消息（网页版 lastMineMessage）
+    /// 会员 10 分钟、普通用户 5 分钟（网页版 recallWindow）
+    private var recallWindowMs: Int {
+        if let ms = engine.me?.vip?.objectValue?["recallMs"]?.intValue, ms > 0 { return ms }
+        return 5 * 60 * 1000
+    }
+
+    private func mention(_ name: String) {
+        if !draft.isEmpty && !draft.hasSuffix(" ") { draft += " " }
+        draft += "@\(name) "
+        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+    }
+
     private var lastMineId: String? {
         rows.last(where: { $0.type != "system" && $0.fromId == engine.myId && !$0.recalled })?.id
     }
@@ -380,7 +392,9 @@ struct ChatView: View {
                                       onCallBack: { callBack(m) },
                                       onRecall: { Task { await engine.recall(messageId: m.id, convId: convId); reload() } },
                                       onDelete: { LocalDB.shared.deleteMessage(id: m.id); reload() },
+                                      recallLimitMs: recallWindowMs,
                                       timeDivider: dividers[m.id],
+                                      onMention: isGroup ? { mention(m.fromName) } : nil,
                                       receipt: (m.id == lastMineId) ? receiptText(for: m) : nil)
                             .id(m.id)
                     }
@@ -408,6 +422,9 @@ struct ChatView: View {
                 toolBtn("i-smile") { showEmoji.toggle() }
                 toolBtn("i-image") { showAttach = true }
                 if isGroup { toolBtn("i-at-sign") { showAtPicker = true } }
+                // 网页版 .tool-sep：表情/图片/@ 与 转账/红包/游戏 之间一条 1×12 细线
+                Rectangle().fill(CC.line).frame(width: 1, height: 12)
+                    .opacity(0.8).padding(.horizontal, 1)
                 toolBtn("i-transfer", tint: Color(hex: 0xF0922B)) { showTransfer = true }
                 toolBtn("i-hongbao", tint: Color(hex: 0xE35A45)) { showPacket = true }
                 toolBtn("i-gamepad", tint: Color(hex: 0x10A860)) { showGamePicker = true }
@@ -624,8 +641,12 @@ private struct MessageBubble: View {
     var onCallBack: () -> Void
     var onRecall: () -> Void
     var onDelete: () -> Void
+    /// 网页版 recallWindow()：会员按 recallMs（默认 10 分钟），普通用户 5 分钟
+    var recallLimitMs: Int = 5 * 60 * 1000
     /// 网页版 .time-div：距上一条超过 5 分钟才插一行时间
     var timeDivider: String? = nil
+    /// 群里长按别人头像 = 快速 @ 他（网页版一致）
+    var onMention: (() -> Void)? = nil
     /// 网页版 .read-tip：挂在我发出的最后一条消息下方
     var receipt: String? = nil
 
@@ -646,7 +667,10 @@ private struct MessageBubble: View {
     private var bubbleRow: some View {
         HStack(alignment: .top, spacing: 8) {
             if mine { Spacer(minLength: 40) }
-            if !mine { CCAvatar(url: nil, name: row.fromName, size: 34) }
+            if !mine {
+                CCAvatar(url: nil, name: row.fromName, size: 34)
+                    .onLongPressGesture(minimumDuration: 0.35) { onMention?() }
+            }
             VStack(alignment: mine ? .trailing : .leading, spacing: 3) {
                 if showName && !mine {
                     Text(row.fromName).font(.system(size: 11)).foregroundColor(CC.text3)
@@ -666,6 +690,9 @@ private struct MessageBubble: View {
                 if row.type == "text" && !row.text.isEmpty {
                     Button("复制") { UIPasteboard.general.string = row.text }
                 }
+                if row.type == "image", image != nil {
+                    Button("保存到相册") { saveImage() }
+                }
                 if ["text", "image", "video"].contains(row.type) && !row.recalled {
                     Button("转发") { onForward() }
                 } else if !row.recalled {
@@ -684,8 +711,11 @@ private struct MessageBubble: View {
         }
     }
 
-    /// 网页版 recallWindow()：会员按 recallMs，默认 5 分钟
-    private var recallLimitMs: Int { 5 * 60 * 1000 }
+    private func saveImage() {
+        guard let img = image else { return }
+        UIImageWriteToSavedPhotosAlbum(img, nil, nil, nil)
+        UINotificationFeedbackGenerator().notificationOccurred(.success)
+    }
 
     private var canRecall: Bool {
         guard mine, !row.recalled, !row.pending else { return false }
