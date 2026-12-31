@@ -471,7 +471,8 @@ struct ChatView: View {
                                       recallLimitMs: recallWindowMs,
                                       timeDivider: dividers[m.id],
                                       onMention: isGroup ? { mention(m.fromName) } : nil,
-                                      receipt: (m.id == lastMineId) ? receiptText(for: m) : nil)
+                                      receipt: (m.id == lastMineId) ? receiptText(for: m) : nil,
+                                      avatarTint: avatarTint(m.fromId))
                             .id(m.id)
                     }
                 }
@@ -725,6 +726,8 @@ private struct MessageBubble: View {
     var onMention: (() -> Void)? = nil
     /// 网页版 .read-tip：挂在我发出的最后一条消息下方
     var receipt: String? = nil
+    /// 头像色号（网页版 avatar avN）
+    var avatarTint: Int? = nil
 
     @State private var image: UIImage? = nil
 
@@ -744,7 +747,7 @@ private struct MessageBubble: View {
         HStack(alignment: .top, spacing: 8) {
             if mine { Spacer(minLength: 40) }
             if !mine {
-                CCAvatar(url: nil, name: row.fromName, size: 34, tint: avatarTint(row.fromId))
+                CCAvatar(url: nil, name: row.fromName, size: 34, tint: avatarTint)
                     .onLongPressGesture(minimumDuration: 0.35) { onMention?() }
             }
             VStack(alignment: mine ? .trailing : .leading, spacing: 3) {
@@ -782,7 +785,7 @@ private struct MessageBubble: View {
                     }
                 }
             }
-            if mine { CCAvatar(url: nil, name: row.fromName, size: 34, tint: avatarTint(row.fromId)) }
+            if mine { CCAvatar(url: nil, name: row.fromName, size: 34, tint: avatarTint) }
             if !mine { Spacer(minLength: 40) }
         }
     }
