@@ -498,10 +498,14 @@ struct PacketDetailSheet: View {
     }
 
     var body: some View {
-        ZStack {
-            Color.black.opacity(0.45).ignoresSafeArea()
-                .onTapGesture { dismissAll() }
-            card.frame(maxWidth: 352)
+        GeometryReader { geo in
+            ZStack {
+                Color.black.opacity(0.45).ignoresSafeArea()
+                    .onTapGesture { dismissAll() }
+                card
+                    .frame(maxWidth: 352)
+                    .frame(width: geo.size.width, height: geo.size.height)
+            }
         }
         .task { await load() }
         .onAppear {
@@ -765,10 +769,14 @@ struct TransferDetailSheet: View {
     }
 
     var body: some View {
-        ZStack {
-            Color.black.opacity(0.45).ignoresSafeArea()
-                .onTapGesture { dismissAll() }
-            card.frame(maxWidth: 352)
+        GeometryReader { geo in
+            ZStack {
+                Color.black.opacity(0.45).ignoresSafeArea()
+                    .onTapGesture { dismissAll() }
+                card
+                    .frame(maxWidth: 352)
+                    .frame(width: geo.size.width, height: geo.size.height)
+            }
         }
         .task { await load() }
     }
@@ -838,7 +846,7 @@ struct TransferDetailSheet: View {
 
     private var metaRow: some View {
         HStack(spacing: 12) {
-            Text(CCTime.full(info?.createdAt ?? 0)).lineLimit(1)
+            Text(CCTime.chat(info?.createdAt ?? 0)).lineLimit(1)
             Spacer(minLength: 0)
             Text("零钱")
         }

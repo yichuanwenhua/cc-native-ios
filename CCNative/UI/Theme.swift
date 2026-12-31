@@ -343,6 +343,23 @@ enum CCTime {
         let f = DateFormatter(); f.dateFormat = "yyyy/M/d"; return f.string(from: d)
     }
 
+    /// 对齐网页版 chatTime()：今天 HH:mm / 昨天 HH:mm / 今年 M月D日 HH:mm / 往年 YYYY年M月D日 HH:mm
+    static func chat(_ ms: Int) -> String {
+        guard ms > 0 else { return "" }
+        let d = Date(timeIntervalSince1970: TimeInterval(ms) / 1000)
+        let cal = Calendar.current
+        let hm = String(format: "%02d:%02d", cal.component(.hour, from: d), cal.component(.minute, from: d))
+        if cal.isDateInToday(d) { return hm }
+        if cal.isDateInYesterday(d) { return "昨天 " + hm }
+        let f = DateFormatter()
+        if cal.component(.year, from: d) == cal.component(.year, from: Date()) {
+            f.dateFormat = "M月d日"
+        } else {
+            f.dateFormat = "yyyy年M月d日"
+        }
+        return f.string(from: d) + " " + hm
+    }
+
     static func full(_ ms: Int) -> String {
         let d = Date(timeIntervalSince1970: TimeInterval(ms) / 1000)
         let f = DateFormatter(); f.dateFormat = "yyyy年M月d日 HH:mm"
