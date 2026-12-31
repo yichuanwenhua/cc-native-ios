@@ -816,7 +816,7 @@ struct ServerGameSheet: View {
                 #endif
             } catch {
                 busy = false
-                error = error.localizedDescription
+                self.error = error.localizedDescription
             }
         }
     }

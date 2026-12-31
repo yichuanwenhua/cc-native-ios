@@ -210,7 +210,7 @@ struct ChatInfoSheet: View {
     private func load() async {
         if let cached = engine.friends.first(where: { $0.id == peerId }) { user = cached }
         #if targetEnvironment(simulator)
-        if user == nil { user = CCSimSeed.user(peerId) }
+        if user == nil { user = CCSimDemo.user(peerId) }
         #else
         if let p = try? await CCAPI.shared.profile(userId: peerId) { user = p.user ?? user }
         #endif
