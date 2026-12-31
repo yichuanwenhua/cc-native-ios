@@ -498,14 +498,15 @@ struct PacketDetailSheet: View {
     }
 
     var body: some View {
-        GeometryReader { geo in
-            ZStack {
-                Color.black.opacity(0.45).ignoresSafeArea()
-                    .onTapGesture { dismissAll() }
-                card
-                    .frame(maxWidth: 352)
-                    .frame(width: geo.size.width, height: geo.size.height)
+        ZStack {
+            Color.black.opacity(0.45).ignoresSafeArea()
+                .onTapGesture { dismissAll() }
+            VStack(spacing: 0) {
+                Spacer(minLength: 0)
+                card.frame(maxWidth: 352)
+                Spacer(minLength: 0)
             }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         .task { await load() }
         .onAppear {
@@ -769,14 +770,15 @@ struct TransferDetailSheet: View {
     }
 
     var body: some View {
-        GeometryReader { geo in
-            ZStack {
-                Color.black.opacity(0.45).ignoresSafeArea()
-                    .onTapGesture { dismissAll() }
-                card
-                    .frame(maxWidth: 352)
-                    .frame(width: geo.size.width, height: geo.size.height)
+        ZStack {
+            Color.black.opacity(0.45).ignoresSafeArea()
+                .onTapGesture { dismissAll() }
+            VStack(spacing: 0) {
+                Spacer(minLength: 0)
+                card.frame(maxWidth: 352)
+                Spacer(minLength: 0)
             }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         .task { await load() }
     }
