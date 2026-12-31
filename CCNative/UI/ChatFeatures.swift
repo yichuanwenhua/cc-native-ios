@@ -930,10 +930,6 @@ struct TransferDetailOverlay: View {
     }
 }
 
-// MARK: - 群设置
-
-@MainActor
-
 // MARK: - 发起群聊
 
 @MainActor
