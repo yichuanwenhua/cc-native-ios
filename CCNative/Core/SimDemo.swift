@@ -217,10 +217,10 @@ enum CCSimDemo {
     static func groupInfo(_ id: String) -> CCGroupInfo? {
         guard id == "g200" else { return nil }
         let members = [
-            CCGroupMember(id: "u101", nickname: "林知夏", account: "88888888", avatar: 1,
+            CCGroupMember(id: "u101", nickname: "林知夏", account: "88888888", avatar: 3,
                           avatarImage: nil, role: "owner", muted: false, online: true, alias: nil,
                           realNickname: "林知夏", official: nil, officialType: nil, kickAt: nil),
-            CCGroupMember(id: "u102", nickname: "妈妈", account: "62345178", avatar: 2,
+            CCGroupMember(id: "u102", nickname: "妈妈", account: "62345178", avatar: 5,
                           avatarImage: nil, role: "member", muted: false, online: true, alias: nil,
                           realNickname: "妈妈", official: nil, officialType: nil, kickAt: nil),
             CCGroupMember(id: "u103", nickname: "亦然", account: "66778899", avatar: 6,
