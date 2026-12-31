@@ -81,6 +81,7 @@ struct PacketSendSheet: View {
     @EnvironmentObject private var engine: SyncEngine
     var convId: String
     var isGroup: Bool
+    var members: Int = 1
     var onDone: () -> Void
 
     @State private var amount = ""
@@ -89,66 +90,125 @@ struct PacketSendSheet: View {
     @State private var lucky = true
     @State private var busy = false
 
-    var body: some View {
-        VStack(spacing: 16) {
-            Text(isGroup ? "发红包到群聊" : "发红包")
-                .font(.system(size: 17, weight: .semibold)).foregroundColor(CC.text)
-            VStack(spacing: 10) {
-                HStack {
-                    Text("¥").font(.system(size: 24, weight: .semibold)).foregroundColor(CC.text)
-                    TextField("0.00", text: $amount)
-                        .keyboardType(.decimalPad)
-                        .font(.system(size: 26, weight: .semibold))
-                }
-                .padding(.vertical, 6)
-                Divider()
-                TextField("恭喜发财，大吉大利", text: $blessing)
-                    .font(.system(size: 14))
-            }
-            .padding(14)
-            .background(CC.card)
-            .clipShape(RoundedRectangle(cornerRadius: CC.rMd, style: .continuous))
-
-            if isGroup {
-                VStack(spacing: 10) {
-                    HStack {
-                        Text("红包个数").font(.system(size: 14)).foregroundColor(CC.text)
-                        Spacer()
-                        Stepper("\(count)", value: $count, in: 1...100)
-                            .fixedSize()
-                    }
-                    HStack {
-                        Text("红包类型").font(.system(size: 14)).foregroundColor(CC.text)
-                        Spacer()
-                        Picker("", selection: $lucky) {
-                            Text("拼手气").tag(true)
-                            Text("普通").tag(false)
-                        }
-                        .pickerStyle(.segmented).frame(width: 160)
-                    }
-                }
-                .padding(14)
-                .background(CC.card)
-                .clipShape(RoundedRectangle(cornerRadius: CC.rMd, style: .continuous))
-            }
-
-            Button {
-                send(isGroup: isGroup)
-            } label: {
-                Text("塞钱进红包")
-                    .font(.system(size: 16, weight: .medium)).foregroundColor(.white)
-                    .frame(maxWidth: .infinity).frame(height: 44)
-                    .background(CC.danger)
-                    .clipShape(RoundedRectangle(cornerRadius: CC.rMd, style: .continuous))
-            }
-            .disabled(busy)
-            Spacer(minLength: 0)
-        }
-        .padding(16)
-        .background(CC.bg)
+    /// 网页版 openSendPacketModal()：单聊固定 1 个，群聊默认群成员数（最多 100）
+    private var memberCount: Int {
+        guard isGroup else { return 1 }
+        return max(1, min(100, members))
     }
 
-    private func send(isGroup: Bool) {
+    private var balanceText: String {
+        let fen = engine.me?.balance ?? 0
+        return String(format: "%.2f", fen / 100)
+    }
+
+    private var quick: [String] { ["6.66", "8.88", "20", "52", "88", "200"] }
+    private var blessQuick: [(String, String)] {
+        [("恭喜发财", "恭喜发财，大吉大利"), ("新年快乐", "新年快乐，万事顺遂"), ("谢谢老板", "谢谢老板，一路顺风")]
+    }
+
+    var body: some View {
+        ScrollView {
+            VStack(spacing: 12) {
+                payCard(color: Color(hex: 0xA5342A),
+                        icon: "i-hongbao",
+                        title: "发给",
+                        name: convTitle,
+                        amount: $amount,
+                        sub: "单个红包最多 200 元 · 24 小时未领完原路退回")
+
+                PaySegControl(left: "拼手气红包", right: "普通红包", useRight: !lucky) { right in
+                    withAnimation(.easeInOut(duration: 0.16)) { lucky = !right }
+                }
+
+                PayChipRow(labels: quick.map { "¥" + $0 },
+                           isOn: { QuickAmtMatch(amount: amount, chip: $0) },
+                           tap: { amount = $0.replacingOccurrences(of: "¥", with: "") })
+
+                if isGroup {
+                    HStack {
+                        HStack(spacing: 6) {
+                            Text("红包个数").font(.system(size: 13)).foregroundColor(Color(hex: 0x4A413A))
+                            Text("最多 100 个").font(.system(size: 11)).foregroundColor(Color(hex: 0x9A9188))
+                        }
+                        Spacer()
+                        HStack(spacing: 4) {
+                            stepBtn("−") { count = max(1, count - 1) }
+                            Text("\(count)").font(.system(size: 13.5, weight: .medium))
+                                .foregroundColor(Color(hex: 0x4A413A)).frame(minWidth: 30)
+                            stepBtn("+") { count = min(100, count + 1) }
+                        }
+                        .padding(3)
+                        .background(Color(hex: 0x0F172A).opacity(0.045))
+                        .clipShape(Capsule())
+                    }
+                }
+
+                HStack(spacing: 12) {
+                    Text("祝福语").font(.system(size: 13)).foregroundColor(Color(hex: 0x4A413A))
+                    TextField("恭喜发财，大吉大利", text: $blessing)
+                        .font(.system(size: 13.5, weight: .medium))
+                        .multilineTextAlignment(.trailing)
+                        .foregroundColor(Color(hex: 0x4A413A))
+                        .onChange(of: blessing) { v in if v.count > 20 { blessing = String(v.prefix(20)) } }
+                }
+                .padding(.top, 6)
+                .overlay(Rectangle().fill(Color(hex: 0x0F172A).opacity(0.06)).frame(height: 0.5), alignment: .top)
+
+                PayChipRow(labels: blessQuick.map { $0.0 },
+                           isOn: { lbl in blessQuick.contains { $0.0 == lbl && $0.1 == blessing } },
+                           tap: { lbl in
+                               if let hit = blessQuick.first(where: { $0.0 == lbl }) { blessing = hit.1 }
+                           })
+
+                HStack {
+                    Text("零钱 ¥" + balanceText)
+                    Spacer()
+                    Text("由平台充值")
+                }
+                .font(.system(size: 11.5)).foregroundColor(Color(hex: 0x8C837A))
+                .padding(.horizontal, 2)
+
+                Button { send() } label: {
+                    Text("塞钱进红包")
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundColor(Color(hex: 0x5A3F12))
+                        .frame(maxWidth: .infinity).frame(height: 46)
+                        .background(Color(hex: 0xECD09B))
+                        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                        .opacity(busy ? 0.55 : 1)
+                }
+                .buttonStyle(.plain)
+                .disabled(busy)
+            }
+            .padding(.horizontal, 16)
+            .padding(.top, 14)
+            .padding(.bottom, 20)
+        }
+        .background(CC.bg)
+        .onAppear {
+            if isGroup { count = memberCount }
+            #if targetEnvironment(simulator)
+            if amount.isEmpty, !CCSimSeed.sheetAmount.isEmpty { amount = CCSimSeed.sheetAmount }
+            #endif
+        }
+    }
+
+    private var convTitle: String {
+        engine.conversations.first(where: { $0.convId == convId })?.title ?? "好友"
+    }
+
+    private func stepBtn(_ t: String, _ act: @escaping () -> Void) -> some View {
+        Button(action: act) {
+            Text(t).font(.system(size: 15)).foregroundColor(Color(hex: 0x4A413A))
+                .frame(width: 26, height: 26)
+                .background(Color.white)
+                .clipShape(Circle())
+                .shadow(color: .black.opacity(0.1), radius: 1, y: 1)
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func send() {
         let yuan = Double(amount) ?? 0
         let fen = Int((yuan * 100).rounded())
         guard fen >= 1 else { engine.toast = "请输入正确的金额"; return }
@@ -180,43 +240,79 @@ struct TransferSendSheet: View {
     var onDone: () -> Void
 
     @State private var amount = ""
-    @State private var note = ""
+    @State private var note = "转账"
     @State private var busy = false
 
-    var body: some View {
-        VStack(spacing: 16) {
-            Text("转账").font(.system(size: 17, weight: .semibold)).foregroundColor(CC.text)
-            VStack(spacing: 10) {
-                HStack {
-                    Text("¥").font(.system(size: 24, weight: .semibold)).foregroundColor(CC.text)
-                    TextField("0.00", text: $amount)
-                        .keyboardType(.decimalPad)
-                        .font(.system(size: 26, weight: .semibold))
-                }
-                .padding(.vertical, 6)
-                Divider()
-                TextField("转账说明（选填）", text: $note).font(.system(size: 14))
-            }
-            .padding(14)
-            .background(CC.card)
-            .clipShape(RoundedRectangle(cornerRadius: CC.rMd, style: .continuous))
+    private var quick: [String] { ["50", "100", "200", "520", "1000", "5000"] }
+    private var noteQuick: [String] { ["还款", "生活费", "请你的"] }
+    private var peerName: String {
+        engine.conversations.first(where: { $0.convId == convId })?.title ?? "好友"
+    }
+    private var balanceText: String {
+        let fen = engine.me?.balance ?? 0
+        return String(format: "%.2f", fen / 100)
+    }
 
-            Button {
-                send()
-            } label: {
-                Text("确认转账")
-                    .font(.system(size: 16, weight: .medium)).foregroundColor(.white)
-                    .frame(maxWidth: .infinity).frame(height: 44)
-                    .background(CC.green)
-                    .clipShape(RoundedRectangle(cornerRadius: CC.rMd, style: .continuous))
+    var body: some View {
+        ScrollView {
+            VStack(spacing: 12) {
+                payCard(color: Color(hex: 0x2E2A25),
+                        icon: "i-transfer",
+                        title: "转账给",
+                        name: peerName,
+                        amount: $amount,
+                        sub: "确认收款后直接到对方零钱 · 24 小时未收自动退回")
+
+                PayChipRow(labels: quick.map { "¥" + $0 },
+                           isOn: { QuickAmtMatch(amount: amount, chip: $0) },
+                           tap: { amount = $0.replacingOccurrences(of: "¥", with: "") })
+
+                HStack(spacing: 12) {
+                    Text("备注").font(.system(size: 13)).foregroundColor(Color(hex: 0x4A413A))
+                    TextField("转账", text: $note)
+                        .font(.system(size: 13.5, weight: .medium))
+                        .multilineTextAlignment(.trailing)
+                        .foregroundColor(Color(hex: 0x4A413A))
+                        .onChange(of: note) { v in if v.count > 20 { note = String(v.prefix(20)) } }
+                }
+                .padding(.top, 6)
+                .overlay(Rectangle().fill(Color(hex: 0x0F172A).opacity(0.06)).frame(height: 0.5), alignment: .top)
+
+                PayChipRow(labels: noteQuick,
+                           isOn: { $0 == note },
+                           tap: { note = $0 })
+
+                HStack {
+                    Text("零钱 ¥" + balanceText)
+                    Spacer()
+                    Text("单笔上限 50 万元")
+                }
+                .font(.system(size: 11.5)).foregroundColor(Color(hex: 0x8C837A))
+                .padding(.horizontal, 2)
+
+                Button { send() } label: {
+                    Text("确认转账")
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundColor(Color(hex: 0x5A3F12))
+                        .frame(maxWidth: .infinity).frame(height: 46)
+                        .background(Color(hex: 0xECD09B))
+                        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                        .opacity(busy ? 0.55 : 1)
+                }
+                .buttonStyle(.plain)
+                .disabled(busy)
             }
-            .disabled(busy)
-            Text("单笔最高 50 万元，零钱由平台统一充值")
-                .font(.system(size: 11)).foregroundColor(CC.text3)
-            Spacer(minLength: 0)
+            .padding(.horizontal, 16)
+            .padding(.top, 14)
+            .padding(.bottom, 20)
         }
-        .padding(16)
         .background(CC.bg)
+        .onAppear {
+            #if targetEnvironment(simulator)
+            if amount.isEmpty, !CCSimSeed.sheetAmount.isEmpty { amount = CCSimSeed.sheetAmount }
+            if !CCSimSeed.sheetNote.isEmpty { note = CCSimSeed.sheetNote }
+            #endif
+        }
     }
 
     private func send() {
@@ -234,6 +330,135 @@ struct TransferSendSheet: View {
                 onDone()
             } catch { engine.toast = error.localizedDescription }
             busy = false
+        }
+    }
+}
+
+// MARK: - 付款弹层公共件（对齐网页版 .pay-*）
+
+private func QuickAmtMatch(amount: String, chip: String) -> Bool {
+    amount == chip.replacingOccurrences(of: "¥", with: "")
+}
+
+@MainActor
+private func payCard(color: Color, icon: String, title: String, name: String,
+                     amount: Binding<String>, sub: String) -> some View {
+    VStack(alignment: .leading, spacing: 0) {
+        HStack(spacing: 8) {
+            CCIconView(icon, size: 13, color: Color(hex: 0xFFD9A8))
+                .frame(width: 26, height: 26)
+                .background(Color.white.opacity(0.14))
+                .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+            (Text(title + " ").foregroundColor(.white.opacity(0.72))
+             + Text(name).foregroundColor(.white).fontWeight(.semibold))
+                .font(.system(size: 12.5))
+            Spacer(minLength: 0)
+        }
+        HStack(alignment: .firstTextBaseline, spacing: 6) {
+            Text("¥").font(.system(size: 22, weight: .medium)).foregroundColor(.white.opacity(0.78))
+            TextField("0.00", text: amount)
+                .keyboardType(.decimalPad)
+                .font(.system(size: 34, weight: .semibold))
+                .foregroundColor(.white)
+                .tint(.white)
+        }
+        .padding(.top, 16).padding(.bottom, 10)
+        .overlay(Rectangle().fill(Color.white.opacity(0.14)).frame(height: 0.5), alignment: .bottom)
+        Text(sub)
+            .font(.system(size: 11)).foregroundColor(.white.opacity(0.56))
+            .padding(.top, 15)
+    }
+    .padding(.horizontal, 18).padding(.top, 16).padding(.bottom, 18)
+    .frame(maxWidth: .infinity, alignment: .leading)
+    .background(color)
+    .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+}
+
+@MainActor
+private struct PaySegControl: View {
+    var left: String
+    var right: String
+    var useRight: Bool
+    var onTap: (Bool) -> Void
+
+    var body: some View {
+        GeometryReader { geo in
+            let w = (geo.size.width - 6) / 2
+            ZStack(alignment: .leading) {
+                RoundedRectangle(cornerRadius: 11, style: .continuous)
+                    .fill(Color(hex: 0x787878).opacity(0.13))
+                RoundedRectangle(cornerRadius: 9, style: .continuous)
+                    .fill(CC.card)
+                    .frame(width: w, height: 30)
+                    .padding(.leading, 3)
+                    .offset(x: useRight ? w : 0)
+                HStack(spacing: 0) {
+                    segBtn(left, on: !useRight) { onTap(false) }
+                    segBtn(right, on: useRight) { onTap(true) }
+                }
+            }
+        }
+        .frame(height: 36)
+    }
+
+    private func segBtn(_ t: String, on: Bool, act: @escaping () -> Void) -> some View {
+        Button(action: act) {
+            Text(t).font(.system(size: 12.5, weight: .semibold))
+                .foregroundColor(on ? Color(hex: 0x241C14) : Color(hex: 0x6B625C))
+                .frame(maxWidth: .infinity).frame(height: 30)
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+@MainActor
+private struct PayChipRow: View {
+    var labels: [String]
+    var isOn: (String) -> Bool
+    var tap: (String) -> Void
+
+    var body: some View {
+        FlowRow(spacing: 7) {
+            ForEach(labels, id: \.self) { t in
+                let on = isOn(t)
+                Button { tap(t) } label: {
+                    Text(t)
+                        .font(.system(size: 12.5, weight: .medium))
+                        .foregroundColor(on ? Color(hex: 0x5B4213) : Color(hex: 0x4A413A))
+                        .padding(.horizontal, 12).frame(height: 30)
+                        .background(on ? Color(hex: 0xF6E3BD) : Color(hex: 0x0F172A).opacity(0.04))
+                        .clipShape(Capsule())
+                        .overlay(Capsule().stroke(on ? Color(hex: 0xE3C48C) : Color(hex: 0x0F172A).opacity(0.08), lineWidth: 1))
+                }
+                .buttonStyle(.plain)
+            }
+        }
+    }
+}
+
+/// 简易流式布局：一行放不下自动换行（网页版 .pay-chips flex-wrap）
+@MainActor
+struct FlowRow: Layout {
+    var spacing: CGFloat = 7
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let maxW = proposal.width ?? 360
+        var x: CGFloat = 0, y: CGFloat = 0, rowH: CGFloat = 0
+        for s in subviews {
+            let sz = s.sizeThatFits(.unspecified)
+            if x + sz.width > maxW, x > 0 { x = 0; y += rowH + spacing; rowH = 0 }
+            x += sz.width + spacing
+            rowH = max(rowH, sz.height)
+        }
+        return CGSize(width: maxW, height: y + rowH)
+    }
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        var x = bounds.minX, y = bounds.minY, rowH: CGFloat = 0
+        for s in subviews {
+            let sz = s.sizeThatFits(.unspecified)
+            if x + sz.width > bounds.maxX, x > bounds.minX { x = bounds.minX; y += rowH + spacing; rowH = 0 }
+            s.place(at: CGPoint(x: x, y: y), proposal: ProposedViewSize(sz))
+            x += sz.width + spacing
+            rowH = max(rowH, sz.height)
         }
     }
 }

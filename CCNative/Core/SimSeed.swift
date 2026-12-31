@@ -32,6 +32,16 @@ enum CCSimSeed {
     /// 截图「会话列表里直接搜索」时预填的关键词
     static var listSearchQuery: String { route == "listsearch" ? "周末" : "" }
 
+    /// 截图付款弹层时自动打开的弹层（packet / transfer）
+    static var sheet: String {
+        route == "packet" ? "packet" : (route == "transfer" ? "transfer" : "")
+    }
+    /// 付款弹层预填金额
+    static var sheetAmount: String {
+        route == "packet" ? "66.66" : (route == "transfer" ? "520" : "")
+    }
+    static var sheetNote: String { route == "transfer" ? "请你的" : "" }
+
     private static let meId = "u101"
     private static let officialId = "u10000"
     private static let flag = "cc.sim.seeded.v4"

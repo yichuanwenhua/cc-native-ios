@@ -177,6 +177,12 @@ extension RootView {
         case "search": nav.push(.msgSearch)
         case "listsearch": nav.tab = .chat
         case "group": nav.select("g:g200")
+        case "packet":
+            nav.tab = .chat
+            nav.select("g:g200")
+        case "transfer":
+            nav.tab = .chat
+            nav.select("d:u101:u102")
         default: nav.tab = .chat
         }
     }
