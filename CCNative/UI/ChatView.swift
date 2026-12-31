@@ -93,6 +93,48 @@ struct ChatView: View {
         return n.isEmpty ? "" : n
     }
 
+    #if targetEnvironment(simulator)
+    private func autoOpenSimSheet() {
+        let sh = CCSimSeed.sheet
+        if sh.isEmpty { return }
+        Task {
+            try? await Task.sleep(nanoseconds: 700_000_000)
+            if sh == "packet" { showPacket = true }
+            if sh == "transfer" { showTransfer = true }
+        }
+    }
+    #endif
+
+    private var packetSheet: some View {
+        PacketSendSheet(convId: convId, isGroup: isGroup, members: groupMemberCount) {
+            showPacket = false
+            reload()
+        }
+        .presentationDetents([.large])
+    }
+
+    private var transferSheet: some View {
+        TransferSendSheet(convId: convId) {
+            showTransfer = false
+            reload()
+        }
+        .presentationDetents([.large])
+    }
+
+    private var groupMemberCount: Int {
+        let n = groupInfo?.members.count ?? 1
+        return n < 1 ? 1 : n
+    }
+
+    /// 网页版 openSendTransferModal：群聊不支持转账，直接提示
+    private func openTransferSheet() {
+        if isGroup {
+            engine.toast = "转账只能在单聊里进行，群聊请用红包"
+        } else {
+            showTransfer = true
+        }
+    }
+
     var body: some View {
         VStack(spacing: 0) {
             header
@@ -113,15 +155,8 @@ struct ChatView: View {
         .onReceive(NotificationCenter.default.publisher(for: .ccMessagesChanged)) { note in
             if let c = note.object as? String, c == convId { reload() }
         }
-        .sheet(isPresented: $showPacket) {
-            PacketSendSheet(convId: convId, isGroup: isGroup,
-                            members: max(1, groupInfo?.members.count ?? 1)) { showPacket = false; reload() }
-                .presentationDetents([.large])
-        }
-        .sheet(isPresented: $showTransfer) {
-            TransferSendSheet(convId: convId) { showTransfer = false; reload() }
-                .presentationDetents([.large])
-        }
+        .sheet(isPresented: $showPacket) { packetSheet }
+        .sheet(isPresented: $showTransfer) { transferSheet }
         .sheet(item: Binding(get: { openPacketId.map { SheetId(id: $0) } },
                              set: { if $0 == nil { openPacketId = nil } })) { s in
             PacketDetailSheet(packetId: s.id) { reload() }
@@ -202,14 +237,7 @@ struct ChatView: View {
             #endif
             if isGroup { loadGroup() }
             #if targetEnvironment(simulator)
-            let sh = CCSimSeed.sheet
-            if !sh.isEmpty {
-                Task {
-                    try? await Task.sleep(nanoseconds: 700_000_000)
-                    if sh == "packet" { showPacket = true }
-                    if sh == "transfer" { showTransfer = true }
-                }
-            }
+            autoOpenSimSheet()
             #endif
         }
         .onChange(of: showGroupSettings) { v in
@@ -436,9 +464,7 @@ struct ChatView: View {
                 // 网页版 .tool-sep：表情/图片/@ 与 转账/红包/游戏 之间一条 1×12 细线
                 Rectangle().fill(CC.line).frame(width: 1, height: 12)
                     .opacity(0.8).padding(.horizontal, 1)
-                toolBtn("i-transfer", tint: Color(hex: 0xF0922B)) {
-                    if isGroup { engine.toast = "转账只能在单聊里进行，群聊请用红包" } else { showTransfer = true }
-                }
+                toolBtn("i-transfer", tint: Color(hex: 0xF0922B)) { openTransferSheet() }
                 toolBtn("i-hongbao", tint: Color(hex: 0xE35A45)) { showPacket = true }
                 toolBtn("i-gamepad", tint: Color(hex: 0x10A860)) { showGamePicker = true }
                 Spacer()
