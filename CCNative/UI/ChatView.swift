@@ -88,6 +88,23 @@ struct ChatView: View {
         .buttonStyle(.plain)
     }
 
+    /// 头像色号：群里取成员色号，直聊取会话里对方色号（对齐网页版 avatar avN）
+    private var headerTint: Int? {
+        if isGroup { return groupInfo?.avatar }
+        return avatarTint(directPeerId ?? "")
+    }
+
+    private func avatarTint(_ uid: String) -> Int? {
+        if uid.isEmpty { return nil }
+        if uid == engine.myId { return engine.me?.avatar }
+        if isGroup {
+            if let m = groupInfo?.members?.first(where: { $0.id == uid }) { return m.avatar }
+            return nil
+        }
+        if let c = engine.conversations.first(where: { $0.convId == convId }) { return c.peerAvatar }
+        return nil
+    }
+
     private var groupNoticeText: String {
         let n = (groupInfo?.announce ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         return n.isEmpty ? "" : n
@@ -277,7 +294,7 @@ struct ChatView: View {
             Button {
                 if isGroup { showGroupSettings = true } else if let p = directPeerId { nav.push(.profile(p)) }
             } label: {
-                CCAvatar(url: headerAvatar, name: title, size: 30, tint: isGroup ? groupInfo?.avatar : nil)
+                CCAvatar(url: headerAvatar, name: title, size: 30, tint: headerTint)
             }
             .buttonStyle(.plain)
             VStack(alignment: .leading, spacing: 1) {
@@ -727,7 +744,7 @@ private struct MessageBubble: View {
         HStack(alignment: .top, spacing: 8) {
             if mine { Spacer(minLength: 40) }
             if !mine {
-                CCAvatar(url: nil, name: row.fromName, size: 34)
+                CCAvatar(url: nil, name: row.fromName, size: 34, tint: avatarTint(row.fromId))
                     .onLongPressGesture(minimumDuration: 0.35) { onMention?() }
             }
             VStack(alignment: mine ? .trailing : .leading, spacing: 3) {
@@ -765,7 +782,7 @@ private struct MessageBubble: View {
                     }
                 }
             }
-            if mine { CCAvatar(url: nil, name: row.fromName, size: 34) }
+            if mine { CCAvatar(url: nil, name: row.fromName, size: 34, tint: avatarTint(row.fromId)) }
             if !mine { Spacer(minLength: 40) }
         }
     }
