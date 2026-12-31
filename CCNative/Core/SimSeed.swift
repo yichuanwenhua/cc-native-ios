@@ -17,6 +17,15 @@ enum CCSimSeed {
         return ""
     }
 
+    /// 截图用已读回执（convId → [uid: 已读到的毫秒时间]）
+    static var seedReads: [String: [String: Int]] {
+        let now = Int(Date().timeIntervalSince1970 * 1000)
+        return [
+            "d:u101:u102": ["u102": now - 60 * 1000],
+            "g:g200": ["u105": now - 1200 * 1000, "u103": now - 900 * 1000]
+        ]
+    }
+
     /// 截图「搜索聊天记录」时预填的关键词
     static var searchQuery: String { route == "search" ? "周末" : "" }
 
@@ -112,7 +121,8 @@ enum CCSimSeed {
                                         account: mom.account, official: false, officialTitle: nil,
                                         vip: nil, rainbow: nil),
                            lastMessage: msg("s4", dMom, mom.id, "妈妈", "text", "晚上回家吃饭吗", 120),
-                           unread: 2, updatedAt: now - 120 * 1000, reads: nil),
+                           unread: 2, updatedAt: now - 120 * 1000,
+                           reads: ["u102": now - 60 * 1000]),
             CCConversation(convId: dChen, type: "direct", title: nil,
                            peer: CCPeer(id: chen.id, nickname: chen.nickname, remark: nil,
                                         avatar: chen.avatar, avatarImage: nil, online: false,
@@ -124,7 +134,8 @@ enum CCSimSeed {
                            peer: nil,
                            lastMessage: msg("s10", gTeam, jia.id, "嘉嘉", "text", "@林知夏 明天的评审你来讲？", 1800,
                                             mentions: [meId]),
-                           unread: 5, updatedAt: now - 1800 * 1000, reads: nil,
+                           unread: 5, updatedAt: now - 1800 * 1000,
+                           reads: ["u105": now - 1200 * 1000, "u103": now - 900 * 1000],
                            atMe: CCAtRef(id: "s10", by: "嘉嘉", name: "嘉嘉", at: now - 1800 * 1000)),
             CCConversation(convId: dBo, type: "direct", title: nil,
                            peer: CCPeer(id: bo.id, nickname: bo.nickname, remark: nil,

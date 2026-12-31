@@ -34,6 +34,7 @@ struct ChatView: View {
     @State private var openTransferId: String? = nil
     @State private var viewerImage: UIImage? = nil
     @State private var mentions: [String] = []
+    @State private var hasEarlier = false
     @StateObject private var recorder = CCVoiceRecorder()
     @State private var playingId: String? = nil
     @State private var player: AVAudioPlayer? = nil
@@ -296,12 +297,74 @@ struct ChatView: View {
 
     // MARK: 消息列表
 
+    /// 我发出的最后一条非系统消息（网页版 lastMineMessage）
+    private var lastMineId: String? {
+        rows.last(where: { $0.type != "system" && $0.fromId == engine.myId && !$0.recalled })?.id
+    }
+
+    /// 时间分隔线：距上一条超过 5 分钟插一行（网页版 time-div）
+    private var dividers: [String: String] {
+        var out: [String: String] = [:]
+        var last = 0
+        for m in rows {
+            if last == 0 || m.createdAt - last > 5 * 60 * 1000 { out[m.id] = chatTimeText(m.createdAt) }
+            last = m.createdAt
+        }
+        return out
+    }
+
+    private func chatTimeText(_ ts: Int) -> String {
+        let d = Date(timeIntervalSince1970: Double(ts) / 1000)
+        let cal = Calendar.current
+        let hm = String(format: "%02d:%02d", cal.component(.hour, from: d), cal.component(.minute, from: d))
+        if cal.isDateInToday(d) { return hm }
+        if cal.isDateInYesterday(d) { return "昨天 " + hm }
+        let f = DateFormatter()
+        if cal.component(.year, from: d) == cal.component(.year, from: Date()) {
+            f.dateFormat = "M月d日"
+        } else {
+            f.dateFormat = "yyyy年M月d日"
+        }
+        return f.string(from: d) + " " + hm
+    }
+
+    /// 已读回执：单聊「已读 / 未读」，群聊「已读 n/m」（网页版 readReceipt）
+    private func receiptText(for m: MsgRow) -> String? {
+        let reads = engine.readsMap[convId] ?? [:]
+        if isGroup {
+            let others = (groupInfo?.members ?? []).filter { $0.id != engine.myId }
+            guard !others.isEmpty else { return nil }
+            let n = others.filter { (reads[$0.id] ?? 0) >= m.createdAt }.count
+            return n == 0 ? "未读" : "已读 \(n)/\(others.count)"
+        }
+        guard let peerId = directPeerId else { return nil }
+        return (reads[peerId] ?? 0) >= m.createdAt ? "已读" : "未读"
+    }
+
     private var messagesList: some View {
         ScrollViewReader { proxy in
             ScrollView {
                 LazyVStack(spacing: 10) {
                     if rows.isEmpty {
                         Text("打个招呼吧").font(.system(size: 13)).foregroundColor(CC.text3).padding(.top, 40)
+                    }
+                    // 网页版 .load-earlier：顶部「查看更早的消息」，点了才往云端/本地取更早一页
+                    if hasEarlier {
+                        Button {
+                            Task {
+                                let more = await engine.loadOlder(convId)
+                                hasEarlier = more
+                                if !more { engine.toast = "没有更早的消息了" }
+                            }
+                        } label: {
+                            Text("查看更早的消息")
+                                .font(.system(size: 12)).foregroundColor(CC.text2)
+                                .padding(.horizontal, 14).padding(.vertical, 5)
+                                .background(CC.card)
+                                .clipShape(Capsule())
+                                .overlay(Capsule().stroke(CC.line, lineWidth: 1))
+                        }
+                        .buttonStyle(.plain)
                     }
                     ForEach(rows) { m in
                         MessageBubble(row: m,
@@ -316,7 +379,9 @@ struct ChatView: View {
                                       onForward: { forwardRow = m },
                                       onCallBack: { callBack(m) },
                                       onRecall: { Task { await engine.recall(messageId: m.id, convId: convId); reload() } },
-                                      onDelete: { LocalDB.shared.deleteMessage(id: m.id); reload() })
+                                      onDelete: { LocalDB.shared.deleteMessage(id: m.id); reload() },
+                                      timeDivider: dividers[m.id],
+                                      receipt: (m.id == lastMineId) ? receiptText(for: m) : nil)
                             .id(m.id)
                     }
                 }
@@ -456,6 +521,8 @@ struct ChatView: View {
         }
         await engine.ensureMessages(convId)
         reload()
+        // 本地已有历史就假定还能往上翻；真翻到底时按钮自己消失
+        hasEarlier = rows.count >= 12
     }
 
     private func reload() {
@@ -557,10 +624,26 @@ private struct MessageBubble: View {
     var onCallBack: () -> Void
     var onRecall: () -> Void
     var onDelete: () -> Void
+    /// 网页版 .time-div：距上一条超过 5 分钟才插一行时间
+    var timeDivider: String? = nil
+    /// 网页版 .read-tip：挂在我发出的最后一条消息下方
+    var receipt: String? = nil
 
     @State private var image: UIImage? = nil
 
     var body: some View {
+        VStack(spacing: 6) {
+            if let d = timeDivider {
+                Text(d)
+                    .font(.system(size: 11)).foregroundColor(CC.text3)
+                    .frame(maxWidth: .infinity)
+                    .padding(.top, 8)
+            }
+            bubbleRow
+        }
+    }
+
+    private var bubbleRow: some View {
         HStack(alignment: .top, spacing: 8) {
             if mine { Spacer(minLength: 40) }
             if !mine { CCAvatar(url: nil, name: row.fromName, size: 34) }
@@ -569,8 +652,12 @@ private struct MessageBubble: View {
                     Text(row.fromName).font(.system(size: 11)).foregroundColor(CC.text3)
                 }
                 content
-                Text(CCTime.short(row.createdAt))
-                    .font(.system(size: 9)).foregroundColor(CC.text3.opacity(0.8))
+                if let r = receipt {
+                    Text(r)
+                        .font(.system(size: 11))
+                        .foregroundColor(r.hasPrefix("已读") ? CC.green : CC.text3)
+                        .padding(.trailing, 2)
+                }
             }
             .contextMenu {
                 if row.type == "call" {

@@ -16,6 +16,8 @@ final class SyncEngine: ObservableObject {
 
     @Published private(set) var me: CCUser?
     @Published private(set) var conversations: [ConvRow] = []
+    /// 已读回执：convId → [uid: 已读到的消息时间]。对应网页版 conv.reads
+    @Published private(set) var readsMap: [String: [String: Int]] = [:]
     @Published private(set) var friends: [CCUser] = []
     /// 正在输入：convId -> (昵称, 到期时间)
     @Published var typing: [String: (name: String, until: Date)] = [:]
@@ -41,6 +43,7 @@ final class SyncEngine: ObservableObject {
             booted = true
             CCSimSeed.installIfNeeded()
             LocalDB.shared.open()
+            readsMap = CCSimSeed.seedReads
             if let json = LocalDB.shared.meta("me"), let data = json.data(using: .utf8),
                let u = try? JSONDecoder().decode(CCUser.self, from: data) {
                 me = u
@@ -115,6 +118,9 @@ final class SyncEngine: ObservableObject {
         saveMe()
         LocalDB.shared.saveFriends(b.friends)
         LocalDB.shared.saveConversations(b.conversations)
+        var rm: [String: [String: Int]] = [:]
+        for c in b.conversations { if let r = c.reads, !r.isEmpty { rm[c.convId] = r } }
+        readsMap = rm
         requestCount = b.requestCount ?? 0
         LocalDB.shared.lastSyncAt = b.serverTime ?? Int(Date().timeMillis)
         reloadLocal()
@@ -146,6 +152,9 @@ final class SyncEngine: ObservableObject {
         do {
             let r = try await CCAPI.shared.sync(since: since, convId: openConvId)
             LocalDB.shared.saveConversations(r.conversations)
+            for c in r.conversations where (c.reads?.isEmpty == false) {
+                readsMap[c.convId] = c.reads
+            }
             if let msgs = r.msgs, !msgs.isEmpty {
                 LocalDB.shared.saveMessages(msgs)
                 for m in msgs where m.convId != openConvId {
@@ -269,6 +278,10 @@ final class SyncEngine: ObservableObject {
             NotificationCenter.default.post(name: .ccSquareChanged, object: nil)
 
         case "read":
+            if let cid = obj["convId"] as? String,
+               let reads = obj["reads"] as? [String: Int] {
+                readsMap[cid] = reads
+            }
             NotificationCenter.default.post(name: .ccMessagesChanged, object: obj["convId"])
 
         case "ready", "ping":
