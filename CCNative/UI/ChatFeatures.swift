@@ -183,6 +183,7 @@ struct PacketSendSheet: View {
             .padding(.horizontal, 16)
             .padding(.top, 14)
             .padding(.bottom, 20)
+            .frame(maxWidth: .infinity)
         }
         .background(CC.bg)
         .onAppear {
@@ -305,6 +306,7 @@ struct TransferSendSheet: View {
             .padding(.horizontal, 16)
             .padding(.top, 14)
             .padding(.bottom, 20)
+            .frame(maxWidth: .infinity)
         }
         .background(CC.bg)
         .onAppear {
@@ -433,6 +435,7 @@ private struct PayChipRow: View {
                 .buttonStyle(.plain)
             }
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 
