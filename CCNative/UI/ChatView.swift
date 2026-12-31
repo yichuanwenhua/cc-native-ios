@@ -61,7 +61,7 @@ struct ChatView: View {
     /// 与网页版 renderChatSub 一致：群显示「N 位成员 · M 人在线」，单聊显示「● 在线」或「CC号：xxx」
     private var subtitle: String {
         if isGroup {
-            let members = groupInfo?.members ?? []
+            let members: [CCGroupMember] = groupInfo?.members ?? []
             let onlineCount = members.filter { $0.online == true }.count
             let head = members.isEmpty ? "群聊" : "\(members.count) 位成员"
             return onlineCount > 0 ? "\(head) · \(onlineCount) 人在线" : head
@@ -122,8 +122,8 @@ struct ChatView: View {
     }
 
     private var groupMemberCount: Int {
-        let n = groupInfo?.members.count ?? 1
-        return n < 1 ? 1 : n
+        guard let g = groupInfo, let ms = g.members else { return 1 }
+        return max(1, ms.count)
     }
 
     /// 网页版 openSendTransferModal：群聊不支持转账，直接提示
