@@ -232,7 +232,7 @@ struct SessionListView: View {
         VStack(spacing: 0) {
         Button { nav.push(.profile(u.id)) } label: {
             HStack(spacing: 12) {
-                CCAvatar(url: u.avatarImage, name: u.nickname ?? u.account ?? "用户", size: 44)
+                CCAvatar(url: u.avatarImage, name: u.nickname ?? u.account ?? "用户", size: 44, tint: u.avatar)
                 VStack(alignment: .leading, spacing: 3) {
                     HStack(spacing: 5) {
                         highlight(u.nickname ?? u.account ?? "用户")
@@ -359,7 +359,7 @@ private struct SessionRow: View {
         HStack(spacing: 12) {
             ZStack(alignment: .topTrailing) {
                 ZStack(alignment: .bottomTrailing) {
-                    CCAvatar(url: row.peerAvatarImage, name: row.title, size: 46)
+                    CCAvatar(url: row.peerAvatarImage, name: row.title, size: 46, tint: row.peerAvatar)
                     // 网页版 avatarHtml 的在线小圆点
                     if row.online && !row.isGroup {
                         Circle()

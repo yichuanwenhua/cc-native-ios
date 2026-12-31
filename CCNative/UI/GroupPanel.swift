@@ -155,7 +155,7 @@ struct GroupPanelView: View {
             .padding(.bottom, 14)
 
             HStack(spacing: 13) {
-                CCAvatar(url: nil, name: info?.name ?? "群", size: 54, radius: 14)
+                CCAvatar(url: nil, name: info?.name ?? "群", size: 54, radius: 14, tint: info?.avatar)
                 VStack(alignment: .leading, spacing: 3) {
                     HStack(spacing: 6) {
                         Text(info?.name ?? "群聊")
@@ -311,7 +311,7 @@ struct GroupPanelView: View {
         let actions = memberActions(m)
         VStack(spacing: 0) {
             HStack(spacing: 10) {
-                CCAvatar(url: m.avatarImage, name: m.nickname ?? "成员", size: 34, radius: 9)
+                CCAvatar(url: m.avatarImage, name: m.nickname ?? "成员", size: 34, radius: 9, tint: m.avatar)
                 VStack(alignment: .leading, spacing: 2) {
                     HStack(spacing: 5) {
                         Text(m.nickname ?? "成员")

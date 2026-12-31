@@ -223,7 +223,7 @@ enum CCSimDemo {
             CCGroupMember(id: "u102", nickname: "妈妈", account: "62345178", avatar: 2,
                           avatarImage: nil, role: "member", muted: false, online: true, alias: nil,
                           realNickname: "妈妈", official: nil, officialType: nil, kickAt: nil),
-            CCGroupMember(id: "u103", nickname: "陈亦然", account: "66778899", avatar: 6,
+            CCGroupMember(id: "u103", nickname: "亦然", account: "66778899", avatar: 6,
                           avatarImage: nil, role: "admin", muted: false, online: true, alias: "亦然",
                           realNickname: "陈亦然", official: nil, officialType: nil, kickAt: nil),
             CCGroupMember(id: "u104", nickname: "阿博", account: "31204567", avatar: 7,

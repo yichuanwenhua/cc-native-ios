@@ -6,13 +6,18 @@ import UserNotifications
 struct CCNativeApp: App {
     @UIApplicationDelegateAdaptor(AppDelegate.self) private var delegate
     @StateObject private var engine = SyncEngine.shared
+    /// 网页版深色模式三档：跟随系统 / 浅色 / 深色（存 cc.themeMode）
+    @AppStorage("cc.themeMode") private var themeRaw = "auto"
+    private var scheme: ColorScheme? {
+        (CCThemeMode(rawValue: themeRaw) ?? .auto).colorScheme
+    }
     @Environment(\.scenePhase) private var scenePhase
 
     var body: some Scene {
         WindowGroup {
             RootView()
                 .environmentObject(engine)
-                .preferredColorScheme(nil)
+                .preferredColorScheme(scheme)
                 .tint(CCTheme.brand)
                 .task { @MainActor in
                     engine.boot()

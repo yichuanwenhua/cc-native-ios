@@ -208,6 +208,8 @@ jobs:
           capture "transferdetail" "29-收款详情" 9
           capture "grouppanel" "30-群聊信息" 9
           capture "groupmenu" "31-成员操作" 10
+          capture "dark" "32-深色-消息列表" 4
+          capture "darksettings" "33-深色-设置" 4
           ls -l shots
 
       - uses: actions/upload-artifact@v4

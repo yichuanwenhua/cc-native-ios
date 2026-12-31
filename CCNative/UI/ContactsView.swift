@@ -167,7 +167,7 @@ struct ContactsView: View {
     private func friendRow(_ f: CCUser) -> some View {
         HStack(spacing: 10) {
             ZStack(alignment: .bottomTrailing) {
-                CCAvatar(url: f.avatarImage, name: f.displayName, size: 42)
+                CCAvatar(url: f.avatarImage, name: f.displayName, size: 42, tint: f.avatar)
                 if f.onlineNow {
                     Circle().fill(CC.green).frame(width: 9, height: 9)
                         .overlay(Circle().stroke(CC.bg, lineWidth: 1.5))
@@ -200,7 +200,7 @@ struct ContactsView: View {
                         nav.select(g.convId)
                     } label: {
                         HStack(spacing: 12) {
-                            CCAvatar(url: g.peerAvatarImage, name: g.title, size: 38)
+                            CCAvatar(url: g.peerAvatarImage, name: g.title, size: 38, tint: g.peerAvatar)
                             Text(g.title).font(.system(size: 15)).foregroundColor(CC.text)
                             Spacer()
                         }
@@ -284,7 +284,7 @@ struct AddFriendPage: View {
                     if let u = found {
                         CCGroup {
                             HStack(spacing: 12) {
-                                CCAvatar(url: u.avatarImage, name: u.nickname ?? u.account ?? "用户", size: 48)
+                                CCAvatar(url: u.avatarImage, name: u.nickname ?? u.account ?? "用户", size: 48, tint: u.avatar)
                                 VStack(alignment: .leading, spacing: 3) {
                                     Text(u.nickname ?? u.account ?? "用户")
                                         .font(.system(size: 16)).foregroundColor(CC.text)

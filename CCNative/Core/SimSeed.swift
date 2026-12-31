@@ -55,6 +55,10 @@ enum CCSimSeed {
 
     static func installIfNeeded() {
         guard enabled else { return }
+        // 截图深色主题：路由以 dark 开头就把主题档位写成深色
+        if route.hasPrefix("dark") {
+            UserDefaults.standard.set("dark", forKey: "cc.themeMode")
+        }
         CCAPI.token = "sim-token"
         CCConfig.onboardingDone = true
 

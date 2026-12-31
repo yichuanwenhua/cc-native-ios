@@ -74,7 +74,7 @@ struct MeView: View {
 
     private var profileCard: some View {
         HStack(spacing: 14) {
-                CCAvatar(url: me?.avatarImage, name: me?.displayName ?? "我", size: 62, radius: 12)
+                CCAvatar(url: me?.avatarImage, name: me?.displayName ?? "我", size: 62, radius: 12, tint: me?.avatar)
                 VStack(alignment: .leading, spacing: 5) {
                     HStack(spacing: 6) {
                         Text(me?.displayName ?? "未登录")

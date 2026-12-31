@@ -133,15 +133,28 @@ struct CCAvatar: View {
     var name: String
     var size: CGFloat = 44
     var radius: CGFloat? = nil
+    /// 网页版头像色号（服务端 avatar 字段 0…7，对齐 .av0 … .av7 的 145° 渐变）
+    var tint: Int? = nil
 
-    private var corner: CGFloat { radius ?? size * 0.22 }
+    init(url: String?, name: String, size: CGFloat = 44, radius: CGFloat? = nil, tint: Int? = nil) {
+        self.url = url; self.name = name; self.size = size; self.radius = radius; self.tint = tint
+    }
 
-    private var seedColor: Color {
-        let palette: [UInt32] = [0x07C160, 0x2F80ED, 0x9B51E0, 0xF2994A, 0xEB5757, 0x56CCF2, 0x6FCF97, 0xBDBDBD]
+    /// 网页版 app.css 的 8 组头像渐变（--a1 / --a2）
+    static let palette: [(UInt32, UInt32)] = [
+        (0x5B8FF9, 0x3B6FE0), (0xFFB14A, 0xEF7C2A), (0x07C160, 0x04A24E), (0xF76B8A, 0xE24A72),
+        (0x9B8CF5, 0x6C5CE7), (0x35CFC9, 0x12A5A5), (0xFF8F6B, 0xEE5A3C), (0x93A3B5, 0x6B7885)
+    ]
+
+    /// 名称哈希兜底：同一昵称永远同一个色号
+    private var seedIndex: Int {
+        if let t = tint { return abs(t) % CCAvatar.palette.count }
         var h: UInt32 = 0
         for u in name.unicodeScalars { h = h &* 31 &+ u.value }
-        return Color(UIColor(hexInt: palette[Int(h % UInt32(palette.count))]))
+        return Int(h % UInt32(CCAvatar.palette.count))
     }
+
+    private var corner: CGFloat { radius ?? size * 0.22 }
 
     var body: some View {
         Group {
@@ -162,10 +175,12 @@ struct CCAvatar: View {
     }
 
     private var fallback: some View {
+        let pair = CCAvatar.palette[seedIndex]
         ZStack {
-            seedColor
+            LinearGradient(colors: [Color(UIColor(hexInt: pair.0)), Color(UIColor(hexInt: pair.1))],
+                           startPoint: .topLeading, endPoint: .bottomTrailing)
             Text(String(name.prefix(1)))
-                .font(.system(size: size * 0.42, weight: .medium))
+                .font(.system(size: size * 0.42, weight: .semibold))
                 .foregroundColor(.white)
         }
     }

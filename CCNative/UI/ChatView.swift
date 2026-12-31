@@ -277,7 +277,7 @@ struct ChatView: View {
             Button {
                 if isGroup { showGroupSettings = true } else if let p = directPeerId { nav.push(.profile(p)) }
             } label: {
-                CCAvatar(url: headerAvatar, name: title, size: 30)
+                CCAvatar(url: headerAvatar, name: title, size: 30, tint: isGroup ? groupInfo?.avatar : nil)
             }
             .buttonStyle(.plain)
             VStack(alignment: .leading, spacing: 1) {
