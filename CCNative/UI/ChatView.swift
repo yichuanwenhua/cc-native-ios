@@ -128,29 +128,25 @@ struct ChatView: View {
         return max(1, ms.count)
     }
 
-    /// 红包/转账详情都是网页版的「浮层卡片」，用全屏 sheet + 透明背景还原暗底卡片
+    /// 红包/转账详情按网页版做成页面内浮层（暗底 + 卡片居中），不用 sheet 以避开顶部偏移
     @ViewBuilder
-    private func packetDetailSheet(_ id: String) -> some View {
-        if #available(iOS 16.4, *) {
-            PacketDetailSheet(packetId: id) { reload() }
-                .presentationDetents([.large])
-                .presentationBackground(.clear)
-        } else {
-            PacketDetailSheet(packetId: id) { reload() }
-                .presentationDetents([.large])
+    private var detailOverlays: some View {
+        ZStack {
+            if let pid = openPacketId {
+                PacketDetailOverlay(packetId: pid,
+                                    onClose: { closeDetail() },
+                                    onChanged: { reload() })
+            } else if let tid = openTransferId {
+                TransferDetailOverlay(transferId: tid,
+                                      onClose: { closeDetail() },
+                                      onChanged: { reload() })
+            }
         }
     }
 
-    @ViewBuilder
-    private func transferDetailSheet(_ id: String) -> some View {
-        if #available(iOS 16.4, *) {
-            TransferDetailSheet(transferId: id) { reload() }
-                .presentationDetents([.large])
-                .presentationBackground(.clear)
-        } else {
-            TransferDetailSheet(transferId: id) { reload() }
-                .presentationDetents([.large])
-        }
+    private func closeDetail() {
+        openPacketId = nil
+        openTransferId = nil
     }
 
     /// 网页版 openSendTransferModal：群聊不支持转账，直接提示
@@ -184,14 +180,7 @@ struct ChatView: View {
         }
         .sheet(isPresented: $showPacket) { packetSheet }
         .sheet(isPresented: $showTransfer) { transferSheet }
-        .sheet(item: Binding(get: { openPacketId.map { SheetId(id: $0) } },
-                             set: { if $0 == nil { openPacketId = nil } })) { s in
-            packetDetailSheet(s.id)
-        }
-        .sheet(item: Binding(get: { openTransferId.map { SheetId(id: $0) } },
-                             set: { if $0 == nil { openTransferId = nil } })) { s in
-            transferDetailSheet(s.id)
-        }
+
         .sheet(isPresented: $showGroupSettings) {
             GroupSettingsPage(convId: convId, groupId: groupId ?? "", onBack: { showGroupSettings = false })
         }
@@ -268,6 +257,9 @@ struct ChatView: View {
         .onChange(of: showGroupSettings) { v in
             if !v && isGroup { loadGroup() }
         }
+        .overlay { detailOverlays }
+        .animation(.easeOut(duration: 0.18), value: openPacketId)
+        .animation(.easeOut(duration: 0.18), value: openTransferId)
     }
 
     // MARK: 头部

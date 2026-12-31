@@ -469,12 +469,11 @@ struct FlowRow: Layout {
 // MARK: - 红包详情
 
 @MainActor
-struct PacketDetailSheet: View {
+struct PacketDetailOverlay: View {
     @EnvironmentObject private var engine: SyncEngine
     var packetId: String
-    var onDone: () -> Void
-
-    @Environment(\.dismiss) private var dismiss
+    var onClose: () -> Void
+    var onChanged: () -> Void
     @State private var packet: CCPacket? = nil
     @State private var openedAmount: Double? = nil
     @State private var busy = false
@@ -501,13 +500,11 @@ struct PacketDetailSheet: View {
         ZStack {
             Color.black.opacity(0.45).ignoresSafeArea()
                 .onTapGesture { dismissAll() }
-            VStack(spacing: 0) {
-                Spacer(minLength: 0)
-                card.frame(maxWidth: 352)
-                Spacer(minLength: 0)
-            }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            card
+                .frame(maxWidth: 352)
+                .transition(.scale(scale: 0.94).combined(with: .opacity))
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
         .task { await load() }
         .onAppear {
             armed = false
@@ -683,8 +680,7 @@ struct PacketDetailSheet: View {
     private func money(_ fen: Double) -> String { String(format: "%.2f", fen / 100) }
 
     private func dismissAll() {
-        dismiss()
-        onDone()
+        onClose()
     }
 
     private func load() async {
@@ -709,10 +705,13 @@ struct PacketDetailSheet: View {
                 #else
                 let r = try await CCAPI.shared.openPacket(id: packetId)
                 #endif
-                packet = r.packet ?? packet
-                openedAmount = r.amount
+                withAnimation(.spring(response: 0.34, dampingFraction: 0.78)) {
+                    packet = r.packet ?? packet
+                    openedAmount = r.amount
+                }
                 if let b = r.balance { engine.applyBalance(b) }
                 engine.toast = "已存入零钱"
+                onChanged()
             } catch { engine.toast = error.localizedDescription }
             spinning = false
             busy = false
@@ -723,12 +722,11 @@ struct PacketDetailSheet: View {
 // MARK: - 转账详情
 
 @MainActor
-struct TransferDetailSheet: View {
+struct TransferDetailOverlay: View {
     @EnvironmentObject private var engine: SyncEngine
     var transferId: String
-    var onDone: () -> Void
-
-    @Environment(\.dismiss) private var dismiss
+    var onClose: () -> Void
+    var onChanged: () -> Void
     @State private var info: CCTransferInfo? = nil
     @State private var busy = false
 
@@ -773,13 +771,11 @@ struct TransferDetailSheet: View {
         ZStack {
             Color.black.opacity(0.45).ignoresSafeArea()
                 .onTapGesture { dismissAll() }
-            VStack(spacing: 0) {
-                Spacer(minLength: 0)
-                card.frame(maxWidth: 352)
-                Spacer(minLength: 0)
-            }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            card
+                .frame(maxWidth: 352)
+                .transition(.scale(scale: 0.94).combined(with: .opacity))
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
         .task { await load() }
     }
 
@@ -901,8 +897,7 @@ struct TransferDetailSheet: View {
     }
 
     private func dismissAll() {
-        dismiss()
-        onDone()
+        onClose()
     }
 
     private func load() async {
@@ -928,6 +923,7 @@ struct TransferDetailSheet: View {
                 if let b = r.balance { engine.applyBalance(b) }
                 #endif
                 engine.toast = accept ? "已收款，钱已存入零钱" : "已退还，钱已退回对方零钱"
+                onChanged()
             } catch { engine.toast = error.localizedDescription }
             busy = false
         }
