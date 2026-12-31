@@ -464,128 +464,288 @@ struct ServerGameSheet: View {
     private var myId: String { engine.myId }
     private var myMark: Int { (game.host ?? "") == myId ? 1 : 2 }
     private var mySide: String { myMark == 1 ? "host" : "guest" }
-    private var isMyTurn: Bool { (game.turn ?? "") == myId }
+    private var isMyTurn: Bool { (game.status ?? "") == "playing" && (game.turn ?? "") == myId }
     private var meta: CCGameMeta { CCGameMeta.meta(game.type) }
+    private var labels: [Int: String] {
+        switch game.type {
+        case "connect4": return [1: "红", 2: "黄"]
+        default: return [1: "黑", 2: "白"]
+        }
+    }
+    private var peerId: String { myMark == 1 ? (game.guest ?? "") : (game.host ?? "") }
 
     var body: some View {
         VStack(spacing: 0) {
-            HStack {
-                VStack(alignment: .leading, spacing: 1) {
-                    Text("\(meta.name) · 好友对局")
-                        .font(.system(size: 16, weight: .semibold)).foregroundColor(CC.text)
-                    Text(statusText)
-                        .font(.system(size: 12)).foregroundColor(isMyTurn && !game.isOver ? CC.greenDark : CC.text3)
-                }
-                Spacer()
-                Button { dismiss() } label: {
-                    CCIconView("i-x", size: 17, color: CC.text3).frame(width: 32, height: 32)
-                }
-                .buttonStyle(.plain)
-            }
-            .padding(.horizontal, 16).padding(.top, 14).padding(.bottom, 8)
-
+            head
             ScrollView {
-                VStack(spacing: 10) {
-                    HStack(spacing: 8) {
-                        player(game.host ?? "", role: "房主", active: (game.turn ?? "") == (game.host ?? ""))
-                        Text("VS").font(.system(size: 12, weight: .bold)).foregroundColor(CC.text3)
-                        player(game.guest ?? "", role: "受邀方", active: (game.turn ?? "") == (game.guest ?? ""))
-                    }
-                    .padding(10)
-                    .background(CC.card)
-                    .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-
+                VStack(spacing: 0) {
+                    players
                     if game.isWaiting {
-                        VStack(spacing: 8) {
-                            ZStack {
-                                meta.gradient
-                                CCIconView(meta.icon, size: 34, color: .white)
-                            }
-                            .frame(width: 72, height: 72)
-                            .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
-                            .shadow(color: .black.opacity(0.18), radius: 12, x: 0, y: 8)
-                            Text("等待对方接受").font(.system(size: 16, weight: .semibold)).foregroundColor(CC.text)
-                            Text(mySide == "guest"
-                                 ? "你被邀请来玩\(meta.name)，点下面的按钮接受"
-                                 : "邀请已发出，对方在聊天里点开这张卡片就能接")
-                                .font(.system(size: 12.5)).foregroundColor(CC.text3)
-                                .multilineTextAlignment(.center)
-                            if mySide == "guest" {
-                                Button { act("join") } label: {
-                                    Text("接受挑战").font(.system(size: 14.5, weight: .semibold)).foregroundColor(.white)
-                                        .frame(maxWidth: .infinity).frame(height: 44)
-                                        .background(LinearGradient(colors: [Color(hex: 0x34D399), CC.green, CC.greenDark],
-                                                                   startPoint: .topLeading, endPoint: .bottomTrailing))
-                                        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-                                }
-                                .buttonStyle(.plain)
-                                .disabled(busy)
-                            }
-                        }
-                        .padding(.vertical, 18)
+                        waitingBlock
                     } else {
-                        ZStack {
-                            CCBoardView(type: game.type,
-                                        board: game.board ?? [],
-                                        lastMove: lastMoveIndex,
-                                        winLine: game.winLine ?? [],
-                                        hints: reversiHints) { idx in
-                                move(idx)
-                            }
-                            if game.isOver { overOverlay }
-                        }
-                        .padding(.horizontal, 4)
+                        board
                     }
-
+                    if !passTip.isEmpty {
+                        Text(passTip)
+                            .font(.system(size: 12)).foregroundColor(CC.text3)
+                            .frame(maxWidth: .infinity)
+                            .padding(.top, 10)
+                    }
                     if let error {
                         Text(error).font(.system(size: 12)).foregroundColor(CC.danger)
-                    }
-
-                    HStack(spacing: 10) {
-                        if game.isOver {
-                            Button { act("rematch") } label: {
-                                Text("再来一局").font(.system(size: 14, weight: .semibold)).foregroundColor(.white)
-                                    .frame(maxWidth: .infinity).frame(height: 42)
-                                    .background(CC.green)
-                                    .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-                            }
-                            .buttonStyle(.plain)
-                        } else {
-                            Button { act("resign") } label: {
-                                Text("认输").font(.system(size: 14, weight: .semibold))
-                                    .foregroundColor(Color(hex: 0xD4553F))
-                                    .frame(maxWidth: .infinity).frame(height: 42)
-                                    .background(CC.inputBg)
-                                    .overlay(RoundedRectangle(cornerRadius: 12).stroke(CC.line, lineWidth: 1))
-                                    .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-                            }
-                            .buttonStyle(.plain)
-                            .disabled(busy || game.isWaiting)
-                        }
-                        Button { dismiss() } label: {
-                            Text("关闭").font(.system(size: 14, weight: .semibold)).foregroundColor(CC.text2)
-                                .frame(maxWidth: .infinity).frame(height: 42)
-                                .background(CC.inputBg)
-                                .overlay(RoundedRectangle(cornerRadius: 12).stroke(CC.line, lineWidth: 1))
-                                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-                        }
-                        .buttonStyle(.plain)
+                            .frame(maxWidth: .infinity).padding(.top, 8)
                     }
                 }
-                .padding(14)
+                .padding(.horizontal, 18)
+                .padding(.top, 16)
+                .padding(.bottom, 16)
             }
+            foot
         }
         .background(CC.panel)
         .task { await poll() }
     }
 
-    private var statusText: String {
-        if game.isWaiting { return "等待对方接受" }
-        if game.isOver {
-            if (game.winner ?? "") == "draw" { return "平局" }
-            return ((game.winner ?? "") == mySide) ? "你赢了" : "对手赢了"
+    // MARK: #glHead：返回 + 标题/状态 + 关闭，顶部绿渐变、底部分隔线
+
+    private var head: some View {
+        HStack(spacing: 8) {
+            Button { dismiss() } label: {
+                CCIconView("i-chevron-left", size: 18, color: CC.text2)
+                    .frame(width: 30, height: 30)
+                    .background(CC.hover)
+                    .clipShape(Circle())
+            }
+            .buttonStyle(.plain)
+
+            VStack(alignment: .leading, spacing: 1) {
+                Text(meta.name).font(.system(size: 15.5, weight: .semibold)).foregroundColor(CC.text)
+                Text(stateText)
+                    .font(.system(size: 12))
+                    .foregroundColor(isMyTurn ? CC.greenDark : CC.text3)
+            }
+            Spacer(minLength: 0)
+            Button { dismiss() } label: {
+                CCIconView("i-x", size: 18, color: CC.text2)
+                    .frame(width: 30, height: 30)
+                    .background(CC.hover)
+                    .clipShape(Circle())
+            }
+            .buttonStyle(.plain)
         }
-        return isMyTurn ? "轮到你落子" : "等对手落子"
+        .padding(.horizontal, 18)
+        .padding(.top, 16)
+        .padding(.bottom, 12)
+        .background(
+            LinearGradient(colors: [CC.green.opacity(0.07), .clear], startPoint: .top, endPoint: .bottom)
+        )
+        .overlay(alignment: .bottom) { Rectangle().fill(CC.line).frame(height: 0.5) }
+    }
+
+    private var stateText: String {
+        if game.isWaiting { return (game.host ?? "") == myId ? "等待对方接受邀请" : "对方邀请你对战" }
+        if game.isOver {
+            if (game.winner ?? "") == "draw" { return "对局结束 · 平局" }
+            return ((game.winner ?? "") == mySide) ? "对局结束 · 你赢了" : "对局结束 · 你输了"
+        }
+        if isMyTurn {
+            return game.type == "connect4" ? "选一列，把棋子放下去" : "轮到你落子"
+        }
+        return "等待对方落子"
+    }
+
+    // MARK: .gm-players
+
+    private var players: some View {
+        HStack(spacing: 10) {
+            playerChip(name: "你", id: myId, mark: myMark, active: isMyTurn)
+            Text("VS").font(.system(size: 12, weight: .bold)).foregroundColor(CC.text3).tracking(0.5)
+            playerChip(name: peerName, id: peerId, mark: myMark == 1 ? 2 : 1,
+                       active: (game.status ?? "") == "playing" && !isMyTurn)
+        }
+        .padding(.bottom, 12)
+    }
+
+    private var peerName: String {
+        if let u = engine.friends.first(where: { $0.id == peerId }) {
+            return (u.remark?.isEmpty == false) ? (u.remark ?? "") : u.displayName
+        }
+        return "对手"
+    }
+
+    private func playerChip(name: String, id: String, mark: Int, active: Bool) -> some View {
+        let count = game.counts?[String(mark)]
+        let tag = (labels[mark] ?? "") + (count != nil ? " \(count!)" : "")
+        let user = engine.friends.first { $0.id == id }
+        return HStack(spacing: 9) {
+            CCAvatar(url: user?.avatarImage, name: user?.displayName ?? name, size: 30, tint: user?.avatar)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(name).font(.system(size: 13.5, weight: .semibold)).foregroundColor(CC.text).lineLimit(1)
+                Text(tag).font(.system(size: 11.5)).foregroundColor(active ? CC.greenDark : CC.text3)
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 10).padding(.vertical, 8)
+        .frame(maxWidth: .infinity)
+        .background(active ? CC.green.opacity(0.07) : Color.clear)
+        .overlay(RoundedRectangle(cornerRadius: 13, style: .continuous)
+            .stroke(active ? CC.green.opacity(0.42) : Color.clear, lineWidth: 1))
+    }
+
+    private var passTip: String {
+        guard let p = game.passed, !p.isEmpty else { return "" }
+        return p == mySide ? "你这边没有可下的位置，对方继续走" : "对方无处可下，跳过一手，你继续"
+    }
+
+    // MARK: 等待接受
+
+    private var waitingBlock: some View {
+        VStack(spacing: 10) {
+            ZStack {
+                meta.gradient
+                CCIconView(meta.icon, size: 34, color: .white)
+            }
+            .frame(width: 72, height: 72)
+            .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+            .shadow(color: .black.opacity(0.18), radius: 12, x: 0, y: 8)
+
+            Text(mySide == "guest" ? "对方邀请你对战" : "邀请已发出")
+                .font(.system(size: 16, weight: .semibold)).foregroundColor(CC.text)
+            Text(mySide == "guest"
+                 ? "点下面的按钮接受，马上开局"
+                 : "邀请卡片已经发到聊天里，对方点一下就能开局")
+                .font(.system(size: 12.5)).foregroundColor(CC.text3)
+                .multilineTextAlignment(.center)
+            HStack(spacing: 8) {
+                CCAvatar(url: engine.me?.avatarImage, name: engine.me?.displayName ?? "我", size: 34, tint: engine.me?.avatar)
+                Text("VS").font(.system(size: 11, weight: .bold)).foregroundColor(CC.text3)
+                CCAvatar(url: engine.friends.first { $0.id == peerId }?.avatarImage,
+                         name: peerName, size: 34,
+                         tint: engine.friends.first { $0.id == peerId }?.avatar)
+            }
+            .padding(.top, 4)
+
+            if mySide == "guest" {
+                Button { act("join") } label: {
+                    Text("接受挑战").font(.system(size: 14.5, weight: .semibold)).foregroundColor(.white)
+                        .frame(maxWidth: .infinity).frame(height: 42)
+                        .background(LinearGradient(colors: [Color(hex: 0x34D399), CC.green, CC.greenDark],
+                                                   startPoint: .topLeading, endPoint: .bottomTrailing))
+                        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                        .shadow(color: CC.green.opacity(0.26), radius: 9, x: 0, y: 6)
+                }
+                .buttonStyle(.plain)
+                .disabled(busy)
+                .padding(.top, 6)
+            }
+        }
+        .padding(.vertical, 22)
+    }
+
+    // MARK: 棋盘 + 结果浮层
+
+    private var board: some View {
+        ZStack {
+            CCBoardView(type: game.type,
+                        board: game.board ?? [],
+                        lastMove: lastMoveIndex,
+                        winLine: game.winLine ?? [],
+                        hints: reversiHints) { idx in
+                move(idx)
+            }
+            if game.isOver { overOverlay }
+        }
+        .clipShape(RoundedRectangle(cornerRadius: 15, style: .continuous))
+        .shadow(color: Color(hexInt: 0x604214).opacity(0.2), radius: 13, x: 0, y: 10)
+    }
+
+    private var resultSub: String {
+        guard game.isOver else { return "" }
+        if let r = game.resigned, !r.isEmpty {
+            return r == mySide ? "你认输了这一局" : "对方认输"
+        }
+        if (game.winner ?? "") == "draw" {
+            switch game.type {
+            case "gomoku": return "棋盘已满，握手言和"
+            case "connect4": return "棋盘下满了，平局"
+            default: return "双方子数相同"
+            }
+        }
+        if game.type == "reversi" {
+            let a = game.counts?[String(myMark)] ?? 0
+            let b = game.counts?[String(myMark == 1 ? 2 : 1)] ?? 0
+            return "子数 \(a) : \(b)"
+        }
+        return game.type == "gomoku" ? "五子连珠" : "四子连线"
+    }
+
+    private var overOverlay: some View {
+        let win = (game.winner ?? "") == mySide
+        let draw = (game.winner ?? "") == "draw"
+        return ZStack {
+            RadialGradient(colors: [Color(hexInt: 0x08160F).opacity(0.30),
+                                    Color(hexInt: 0x08160F).opacity(0.10),
+                                    Color(hexInt: 0x08160F).opacity(0)],
+                           center: .center, startRadius: 20, endRadius: 300)
+            VStack(spacing: 5) {
+                Text(draw ? "平局" : (win ? "你赢了" : "你输了"))
+                    .font(.system(size: 21, weight: .bold)).tracking(1)
+                    .foregroundColor(draw ? Color(hexInt: 0xA6781F) : (win ? Color(hexInt: 0x14824F) : Color(hexInt: 0xC65442)))
+                Text(resultSub).font(.system(size: 12.5)).foregroundColor(Color(hexInt: 0x4C6157))
+            }
+            .padding(.horizontal, 22).padding(.top, 14).padding(.bottom, 15)
+            .frame(minWidth: 176)
+            .background(Color.white.opacity(0.97))
+            .clipShape(RoundedRectangle(cornerRadius: 15, style: .continuous))
+            .shadow(color: Color(hexInt: 0x0A281A).opacity(0.3), radius: 17, x: 0, y: 14)
+            .environment(\.colorScheme, .light)
+        }
+    }
+
+    // MARK: #glFoot：上边框 + 两个按钮
+
+    private var foot: some View {
+        HStack(spacing: 10) {
+            if game.isOver {
+                glButton("退出", primary: false) { dismiss() }
+                glButton("再来一局", primary: true) { act("rematch") }
+            } else {
+                glButton("认输", primary: false, danger: !game.isWaiting) { act("resign") }
+                    .disabled(busy || game.isWaiting)
+                    .opacity(game.isWaiting ? 0.45 : 1)
+                glButton(game.isWaiting ? "先去聊聊" : "先不玩了", primary: false) { dismiss() }
+            }
+        }
+        .padding(.horizontal, 18)
+        .padding(.top, 12)
+        .padding(.bottom, 16)
+        .overlay(alignment: .top) { Rectangle().fill(CC.line).frame(height: 0.5) }
+        .background(CC.panel)
+    }
+
+    private func glButton(_ title: String, primary: Bool, danger: Bool = false,
+                          action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title)
+                .font(.system(size: 14.5, weight: .semibold))
+                .foregroundColor(primary ? .white : (danger ? Color(hexInt: 0xD4553F) : CC.text2))
+                .frame(maxWidth: .infinity).frame(height: 42)
+                .background(
+                    Group {
+                        if primary {
+                            LinearGradient(colors: [Color(hexInt: 0x34D399), CC.green, CC.greenDark],
+                                           startPoint: .topLeading, endPoint: .bottomTrailing)
+                        } else {
+                            CC.inputBg
+                        }
+                    }
+                )
+                .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .stroke(primary ? Color.clear : CC.line, lineWidth: 1))
+                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                .shadow(color: primary ? CC.green.opacity(0.26) : .clear, radius: 9, x: 0, y: 6)
+        }
+        .buttonStyle(.plain)
     }
 
     private var lastMoveIndex: Int? {
@@ -604,51 +764,13 @@ struct ServerGameSheet: View {
     }
 
     private var reversiHints: Set<Int> {
-        guard game.type == "reversi", !game.isOver, isMyTurn, let board = game.board else { return [] }
-        return Set(ccReversiLegal(board, myMark, cols: 8))
-    }
-
-    private var overOverlay: some View {
-        VStack(spacing: 4) {
-            Text((game.winner ?? "") == "draw" ? "平局" : (((game.winner ?? "") == mySide) ? "你赢了" : "对手赢了"))
-                .font(.system(size: 19, weight: .bold))
-                .foregroundColor((game.winner ?? "") == mySide ? CC.green : ((game.winner ?? "") == "draw" ? Color(hex: 0xE6A33C) : CC.danger))
-            Text("点「再来一局」继续").font(.system(size: 12.5)).foregroundColor(CC.text3)
-        }
-        .padding(.horizontal, 24).padding(.vertical, 16)
-        .background(Color.white.opacity(0.97))
-        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-        .shadow(color: .black.opacity(0.2), radius: 18, x: 0, y: 8)
-        .environment(\.colorScheme, .light)
-    }
-
-    private func player(_ id: String, role: String, active: Bool) -> some View {
-        let user = engine.friends.first { $0.id == id }
-        let name = id == myId ? "我" : (user.map { ($0.remark?.isEmpty == false ? ($0.remark ?? "") : $0.displayName) } ?? "对手")
-        return HStack(spacing: 7) {
-            if let user = user {
-                CCAvatar(url: user.avatarImage, name: user.displayName, size: 30)
-            } else {
-                CCIconView("i-user-round", size: 15, color: CC.text2)
-                    .frame(width: 30, height: 30)
-                    .background(CC.hover)
-                    .clipShape(Circle())
-            }
-            VStack(alignment: .leading, spacing: 1) {
-                Text(name).font(.system(size: 13, weight: .semibold)).foregroundColor(CC.text).lineLimit(1)
-                Text(role).font(.system(size: 11)).foregroundColor(active ? CC.greenDark : CC.text3)
-            }
-            Spacer(minLength: 0)
-        }
-        .padding(.horizontal, 7).padding(.vertical, 6)
-        .background(active ? CC.green.opacity(0.07) : Color.clear)
-        .overlay(RoundedRectangle(cornerRadius: 13)
-            .stroke(active ? CC.green.opacity(0.42) : Color.clear, lineWidth: 1))
+        guard game.type == "reversi", !game.isOver, isMyTurn, let b = game.board else { return [] }
+        return Set(ccReversiLegal(b, myMark, cols: 8))
     }
 
     private func move(_ idx: Int) {
         guard !busy, !game.isOver, !game.isWaiting, isMyTurn else {
-            if !isMyTurn && !game.isOver { engine.toast = "等对手先走一步" }
+            if !isMyTurn && !game.isOver && !game.isWaiting { engine.toast = "等对手先走一步" }
             return
         }
         var body: [String: Any] = [:]
@@ -665,9 +787,13 @@ struct ServerGameSheet: View {
         busy = true
         Task {
             do {
+                #if targetEnvironment(simulator)
+                busy = false
+                #else
                 let r = try await CCAPI.shared.gameMove(game.id, body: body)
                 game = r.game
                 busy = false
+                #endif
             } catch {
                 busy = false
                 self.error = error.localizedDescription
@@ -681,31 +807,33 @@ struct ServerGameSheet: View {
         error = nil
         Task {
             do {
+                #if targetEnvironment(simulator)
+                busy = false
+                #else
                 let r = try await CCAPI.shared.gameAction(game.id, action)
                 game = r.game
                 busy = false
+                #endif
             } catch {
                 busy = false
-                self.error = error.localizedDescription
+                error = error.localizedDescription
             }
         }
     }
 
     private func poll() async {
+        #if targetEnvironment(simulator)
+        return
+        #else
         // 对方落子 / 接受 / 再来一局都会变状态，页面开着时轻量轮询
         while !Task.isCancelled {
             try? await Task.sleep(nanoseconds: 2_200_000_000)
             guard !game.isOver || game.isWaiting else { continue }
             if let r = try? await CCAPI.shared.gameState(game.id) {
-                if r.game.status != game.status || r.game.turn != game.turn
-                    || (r.game.board?.count ?? 0) != (game.board?.count ?? 0)
-                    || r.game.rematch != game.rematch {
-                    game = r.game
-                } else {
-                    game = r.game
-                }
+                game = r.game
             }
         }
+        #endif
     }
 }
 

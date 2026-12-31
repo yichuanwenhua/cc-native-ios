@@ -194,6 +194,12 @@ extension RootView {
         case "darksettings":
             nav.tab = .me
             nav.push(.settings)
+        case "game":
+            nav.tab = .chat
+            nav.select("d:u101:u102")
+        case "chatinfo":
+            nav.tab = .chat
+            nav.select("d:u101:u102")
         case "grouppanel", "groupmenu":
             nav.tab = .chat
             nav.select("g:g200")

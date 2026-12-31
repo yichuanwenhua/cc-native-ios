@@ -28,6 +28,8 @@ struct CCGameState: Decodable {
     var cols: Int?
     var rows: Int?
     var rematch: Int?
+    /// 黑白棋双方子数（服务端只在 reversi 里给）
+    var counts: [String: Int]?
 
     var isWaiting: Bool { (status ?? "") == "waiting" }
     var isOver: Bool { (status ?? "") == "over" }

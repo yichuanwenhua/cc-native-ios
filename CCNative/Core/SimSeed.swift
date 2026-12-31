@@ -40,6 +40,8 @@ enum CCSimSeed {
         case "packetdetail": return "packetdetail"
         case "transferdetail": return "transferdetail"
         case "grouppanel", "groupmenu": return "grouppanel"
+        case "chatinfo": return "chatinfo"
+        case "game": return "game"
         default: return ""
         }
     }

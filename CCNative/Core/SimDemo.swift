@@ -213,6 +213,45 @@ enum CCSimDemo {
                        fromAvatar: 2, fromAvatarImage: nil, toAvatar: 1, toAvatarImage: nil)
     }
 
+    /// 进行中的五子棋对局（棋盘 15×15，几颗子 + 最后一次落子高亮）
+    static func gameState() -> CCGameState {
+        var board = [Int](repeating: 0, count: 225)
+        func put(_ x: Int, _ y: Int, _ m: Int) { board[y * 15 + x] = m }
+        put(7, 7, 1); put(8, 8, 2)
+        put(6, 8, 1); put(8, 6, 2)
+        put(8, 7, 1); put(6, 6, 2)
+        put(9, 7, 1); put(5, 9, 2)
+        put(7, 9, 1); put(4, 10, 2)
+        var g = CCGameState(id: "g1", type: "gomoku", convId: "d:u101:u102",
+                            host: "u101", guest: "u102", status: "playing",
+                            turn: "u102", board: board,
+                            lastMove: CCGameMove(x: 4, y: 10, col: nil, row: nil, side: "guest", mark: 2),
+                            winLine: [], winner: nil, resigned: nil, passed: nil,
+                            cols: 15, rows: 15, rematch: 0, counts: nil)
+        return g
+    }
+
+    /// 聊天信息面板要用的名片数据（地区 / 签名 / 在线）
+    static func user(_ id: String) -> CCUser? {
+        let now = Int(Date().timeIntervalSince1970 * 1000)
+        switch id {
+        case "u102":
+            return CCUser(id: "u102", account: "20261229", nickname: "妈妈",
+                          signature: "把日子过成想要的样子", region: "福建 泉州", avatar: 5,
+                          avatarImage: nil, balance: nil, lucky: false, official: false,
+                          officialType: nil, officialTitle: nil, vip: nil, cover: nil,
+                          createdAt: 0, online: true, remark: "妈妈")
+        case "u10000":
+            return CCUser(id: "u10000", account: "10000", nickname: "CC 官方团队",
+                          signature: "平台公告与活动都在这里", region: "福建 泉州", avatar: 1,
+                          avatarImage: nil, balance: nil, lucky: false, official: true,
+                          officialType: "platform", officialTitle: "官方", vip: nil, cover: nil,
+                          createdAt: 0, online: true, remark: nil)
+        default:
+            return nil
+        }
+    }
+
     /// 群资料：产品小组（5 人）——截图里要出「5 位成员 · 3 人在线」和群公告条
     static func groupInfo(_ id: String) -> CCGroupInfo? {
         guard id == "g200" else { return nil }

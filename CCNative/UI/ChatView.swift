@@ -121,6 +121,8 @@ struct ChatView: View {
             if sh == "packetdetail" { openPacketId = "p1" }
             if sh == "transferdetail" { openTransferId = "t1" }
             if sh == "grouppanel" { showGroupSettings = true }
+            if sh == "chatinfo" { showChatInfo = true }
+            if sh == "game" { openGame = IdentifiedGame(game: CCSimDemo.gameState()) }
         }
     }
     #endif
