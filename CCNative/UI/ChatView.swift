@@ -89,7 +89,7 @@ struct ChatView: View {
     }
 
     private var groupNoticeText: String {
-        let n = (groupInfo?.notice ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        let n = (groupInfo?.announce ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         return n.isEmpty ? "" : n
     }
 
@@ -103,6 +103,7 @@ struct ChatView: View {
             if sh == "transfer" { showTransfer = true }
             if sh == "packetdetail" { openPacketId = "p1" }
             if sh == "transferdetail" { openTransferId = "t1" }
+            if sh == "grouppanel" { showGroupSettings = true }
         }
     }
     #endif
@@ -182,7 +183,9 @@ struct ChatView: View {
         .sheet(isPresented: $showTransfer) { transferSheet }
 
         .sheet(isPresented: $showGroupSettings) {
-            GroupSettingsPage(convId: convId, groupId: groupId ?? "", onBack: { showGroupSettings = false })
+            GroupPanelView(convId: convId, groupId: groupId ?? "",
+                           onBack: { showGroupSettings = false },
+                           onChanged: { reload() })
         }
         .sheet(item: $forwardRow) { r in
             ForwardSheet(row: r) { convId in

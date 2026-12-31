@@ -83,16 +83,45 @@ struct CCGroupMember: Decodable, Identifiable {
     var muted: Bool?
     var online: Bool?
     var alias: String?
+    /// 服务端 groupDetail() 里带的真实昵称（设置了群昵称时 nickname 是群内昵称）
+    var realNickname: String?
+    var official: Bool?
+    var officialType: String?
+    /// 5 分钟后被移出群聊时的时间戳
+    var kickAt: Int?
+
+    var isOwnerRole: Bool { role == "owner" }
+    var isAdminRole: Bool { role == "admin" }
+    var roleLabel: String? {
+        if isOwnerRole { return "群主" }
+        if isAdminRole { return "管理员" }
+        return nil
+    }
 }
 
 struct CCGroupInfo: Decodable {
     var id: String
     var name: String?
-    var notice: String?
-    var owner: String?
+    /// 群公告（网页版字段名 announce，早期原生误用 notice）
+    var announce: String?
+    var announceAt: Int?
+    var announceBy: String?
+    var avatar: Int?
+    var ownerId: String?
+    var memberCount: Int?
+    var adminCount: Int?
+    var myRole: String?
+    var canManage: Bool?
+    var isOwner: Bool?
     var members: [CCGroupMember]?
     var createdAt: Int?
     var inviteMode: String?
+
+    /// 兼容旧字段：群主 id
+    var owner: String? { ownerId }
+    var notice: String? { announce }
+    var onlineCount: Int { (members ?? []).filter { $0.online == true }.count }
+    func me(_ myId: String) -> CCGroupMember? { (members ?? []).first { $0.id == myId } }
 }
 
 struct CCGroupResp: Decodable {

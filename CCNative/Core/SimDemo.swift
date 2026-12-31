@@ -216,22 +216,30 @@ enum CCSimDemo {
     /// 群资料：产品小组（5 人）——截图里要出「5 位成员 · 3 人在线」和群公告条
     static func groupInfo(_ id: String) -> CCGroupInfo? {
         guard id == "g200" else { return nil }
+        let members = [
+            CCGroupMember(id: "u101", nickname: "林知夏", account: "88888888", avatar: 1,
+                          avatarImage: nil, role: "owner", muted: false, online: true, alias: nil,
+                          realNickname: "林知夏", official: nil, officialType: nil, kickAt: nil),
+            CCGroupMember(id: "u102", nickname: "妈妈", account: "62345178", avatar: 2,
+                          avatarImage: nil, role: "member", muted: false, online: true, alias: nil,
+                          realNickname: "妈妈", official: nil, officialType: nil, kickAt: nil),
+            CCGroupMember(id: "u103", nickname: "陈亦然", account: "66778899", avatar: 6,
+                          avatarImage: nil, role: "admin", muted: false, online: true, alias: "亦然",
+                          realNickname: "陈亦然", official: nil, officialType: nil, kickAt: nil),
+            CCGroupMember(id: "u104", nickname: "阿博", account: "31204567", avatar: 7,
+                          avatarImage: nil, role: "member", muted: false, online: false, alias: nil,
+                          realNickname: "阿博", official: nil, officialType: nil, kickAt: nil),
+            CCGroupMember(id: "u105", nickname: "嘉嘉", account: "90123456", avatar: 8,
+                          avatarImage: nil, role: "member", muted: false, online: false, alias: nil,
+                          realNickname: "嘉嘉", official: nil, officialType: nil, kickAt: nil)
+        ]
         return CCGroupInfo(
             id: "g200", name: "产品小组",
-            notice: "本周评审挪到周四 20:00，材料提前半天发群里",
-            owner: "u101",
-            members: [
-                CCGroupMember(id: "u101", nickname: "林知夏", account: "88888888", avatar: 1,
-                              avatarImage: nil, role: "owner", muted: false, online: true, alias: nil),
-                CCGroupMember(id: "u102", nickname: "妈妈", account: "62345178", avatar: 2,
-                              avatarImage: nil, role: "member", muted: false, online: true, alias: nil),
-                CCGroupMember(id: "u103", nickname: "陈亦然", account: "66778899", avatar: 6,
-                              avatarImage: nil, role: "member", muted: false, online: true, alias: nil),
-                CCGroupMember(id: "u104", nickname: "阿博", account: "31204567", avatar: 7,
-                              avatarImage: nil, role: "member", muted: false, online: false, alias: nil),
-                CCGroupMember(id: "u105", nickname: "嘉嘉", account: "90123456", avatar: 8,
-                              avatarImage: nil, role: "member", muted: false, online: false, alias: nil)
-            ],
+            announce: "本周评审挪到周四 20:00，材料提前半天发群里",
+            announceAt: now - 90 * 60 * 1000, announceBy: "林知夏",
+            avatar: 2, ownerId: "u101", memberCount: members.count, adminCount: 1,
+            myRole: "owner", canManage: true, isOwner: true,
+            members: members,
             createdAt: now - 200 * 86400 * 1000, inviteMode: "free")
     }
 }

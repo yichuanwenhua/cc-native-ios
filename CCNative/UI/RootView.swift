@@ -189,6 +189,9 @@ extension RootView {
         case "transferdetail":
             nav.tab = .chat
             nav.select("d:u101:u102")
+        case "grouppanel", "groupmenu":
+            nav.tab = .chat
+            nav.select("g:g200")
         default: nav.tab = .chat
         }
     }

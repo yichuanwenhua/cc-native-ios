@@ -39,6 +39,7 @@ enum CCSimSeed {
         case "transfer": return "transfer"
         case "packetdetail": return "packetdetail"
         case "transferdetail": return "transferdetail"
+        case "grouppanel", "groupmenu": return "grouppanel"
         default: return ""
         }
     }
