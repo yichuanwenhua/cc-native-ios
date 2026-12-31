@@ -174,10 +174,11 @@ struct CCAvatar: View {
         .clipShape(RoundedRectangle(cornerRadius: corner, style: .continuous))
     }
 
+    private var seedPair: (UInt32, UInt32) { CCAvatar.palette[seedIndex] }
+
     private var fallback: some View {
-        let pair = CCAvatar.palette[seedIndex]
         ZStack {
-            LinearGradient(colors: [Color(UIColor(hexInt: pair.0)), Color(UIColor(hexInt: pair.1))],
+            LinearGradient(colors: [Color(UIColor(hexInt: seedPair.0)), Color(UIColor(hexInt: seedPair.1))],
                            startPoint: .topLeading, endPoint: .bottomTrailing)
             Text(String(name.prefix(1)))
                 .font(.system(size: size * 0.42, weight: .semibold))

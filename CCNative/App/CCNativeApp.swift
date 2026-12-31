@@ -9,7 +9,11 @@ struct CCNativeApp: App {
     /// 网页版深色模式三档：跟随系统 / 浅色 / 深色（存 cc.themeMode）
     @AppStorage("cc.themeMode") private var themeRaw = "auto"
     private var scheme: ColorScheme? {
-        (CCThemeMode(rawValue: themeRaw) ?? .auto).colorScheme
+        switch CCThemeMode(rawValue: themeRaw) ?? CCThemeMode.auto {
+        case .auto: return nil
+        case .light: return ColorScheme.light
+        case .dark: return ColorScheme.dark
+        }
     }
     @Environment(\.scenePhase) private var scenePhase
 
