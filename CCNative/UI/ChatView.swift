@@ -101,6 +101,8 @@ struct ChatView: View {
             try? await Task.sleep(nanoseconds: 700_000_000)
             if sh == "packet" { showPacket = true }
             if sh == "transfer" { showTransfer = true }
+            if sh == "packetdetail" { openPacketId = "p1" }
+            if sh == "transferdetail" { openTransferId = "t1" }
         }
     }
     #endif
@@ -124,6 +126,31 @@ struct ChatView: View {
     private var groupMemberCount: Int {
         guard let g = groupInfo, let ms = g.members else { return 1 }
         return max(1, ms.count)
+    }
+
+    /// 红包/转账详情都是网页版的「浮层卡片」，用全屏 sheet + 透明背景还原暗底卡片
+    @ViewBuilder
+    private func packetDetailSheet(_ id: String) -> some View {
+        if #available(iOS 16.4, *) {
+            PacketDetailSheet(packetId: id) { reload() }
+                .presentationDetents([.large])
+                .presentationBackground(.clear)
+        } else {
+            PacketDetailSheet(packetId: id) { reload() }
+                .presentationDetents([.large])
+        }
+    }
+
+    @ViewBuilder
+    private func transferDetailSheet(_ id: String) -> some View {
+        if #available(iOS 16.4, *) {
+            TransferDetailSheet(transferId: id) { reload() }
+                .presentationDetents([.large])
+                .presentationBackground(.clear)
+        } else {
+            TransferDetailSheet(transferId: id) { reload() }
+                .presentationDetents([.large])
+        }
     }
 
     /// 网页版 openSendTransferModal：群聊不支持转账，直接提示
@@ -159,13 +186,11 @@ struct ChatView: View {
         .sheet(isPresented: $showTransfer) { transferSheet }
         .sheet(item: Binding(get: { openPacketId.map { SheetId(id: $0) } },
                              set: { if $0 == nil { openPacketId = nil } })) { s in
-            PacketDetailSheet(packetId: s.id) { reload() }
-                .presentationDetents([.medium, .large])
+            packetDetailSheet(s.id)
         }
         .sheet(item: Binding(get: { openTransferId.map { SheetId(id: $0) } },
                              set: { if $0 == nil { openTransferId = nil } })) { s in
-            TransferDetailSheet(transferId: s.id) { reload() }
-                .presentationDetents([.medium])
+            transferDetailSheet(s.id)
         }
         .sheet(isPresented: $showGroupSettings) {
             GroupSettingsPage(convId: convId, groupId: groupId ?? "", onBack: { showGroupSettings = false })

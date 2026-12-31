@@ -34,7 +34,13 @@ enum CCSimSeed {
 
     /// 截图付款弹层时自动打开的弹层（packet / transfer）
     static var sheet: String {
-        route == "packet" ? "packet" : (route == "transfer" ? "transfer" : "")
+        switch route {
+        case "packet": return "packet"
+        case "transfer": return "transfer"
+        case "packetdetail": return "packetdetail"
+        case "transferdetail": return "transferdetail"
+        default: return ""
+        }
     }
     /// 付款弹层预填金额
     static var sheetAmount: String {

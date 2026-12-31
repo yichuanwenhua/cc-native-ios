@@ -474,88 +474,242 @@ struct PacketDetailSheet: View {
     var packetId: String
     var onDone: () -> Void
 
+    @Environment(\.dismiss) private var dismiss
     @State private var packet: CCPacket? = nil
     @State private var openedAmount: Double? = nil
     @State private var busy = false
+    @State private var spinning = false
+    @State private var armed = false
+
+    private var kindText: String { packet?.kind == "normal" ? "普通红包" : "拼手气红包" }
+    private var count: Int { packet?.count ?? 1 }
+    private var claims: [CCPacketClaim] { packet?.claims ?? [] }
+    private var myAmount: Double? { openedAmount ?? packet?.myAmount }
+
+    private var metaRight: String {
+        if myAmount != nil { return "已领 \(claims.count)/\(count)" }
+        if packet?.expired == true { return "已过期" }
+        if packet?.finished == true { return "已领完" }
+        if packet?.isSender == true {
+            let left = packet?.remainCount ?? 0
+            return "已领 \(max(0, count - left))/\(count)"
+        }
+        return "24 小时内有效"
+    }
 
     var body: some View {
-        VStack(spacing: 12) {
-            VStack(spacing: 8) {
-                CCAvatar(url: nil, name: packet?.senderName ?? "红包", size: 44)
-                Text(packet?.senderName ?? "红包").font(.system(size: 13)).foregroundColor(.white.opacity(0.9))
-                Text(packet?.blessing ?? "恭喜发财，大吉大利")
-                    .font(.system(size: 17, weight: .semibold)).foregroundColor(.white)
-                if let a = openedAmount {
-                    Text(String(format: "¥%.2f", a / 100))
-                        .font(.system(size: 28, weight: .bold)).foregroundColor(.white)
-                    Text("已存入零钱").font(.system(size: 11)).foregroundColor(.white.opacity(0.8))
-                } else if packet?.isSender == true {
-                    Text(String(format: "¥%.2f", (packet?.total ?? 0) / 100))
-                        .font(.system(size: 24, weight: .bold)).foregroundColor(.white)
-                } else {
-                    Text("¥\(String(format: "%.2f", (packet?.total ?? 0) / 100))")
-                        .font(.system(size: 24, weight: .bold)).foregroundColor(.white)
-                }
-                Text("\(packet?.count ?? 1) 个 · \(packet?.kind == "normal" ? "普通红包" : "拼手气红包")")
-                    .font(.system(size: 11)).foregroundColor(.white.opacity(0.75))
+        ZStack {
+            Color.black.opacity(0.45).ignoresSafeArea()
+                .onTapGesture { dismissAll() }
+            card.frame(maxWidth: 352)
+        }
+        .task { await load() }
+        .onAppear {
+            armed = false
+            Task {
+                try? await Task.sleep(nanoseconds: 320_000_000)
+                armed = true
             }
-            .frame(maxWidth: .infinity)
-            .padding(.vertical, 18)
-            .background(CC.danger)
-            .clipShape(RoundedRectangle(cornerRadius: CC.rLg, style: .continuous))
+        }
+    }
 
-            if openedAmount == nil && packet?.isSender != true {
-                Button {
-                    open()
-                } label: {
-                    Text(packet?.expired == true ? "红包已过期" : (packet?.finished == true ? "手慢了，红包派完了" : "开红包"))
-                        .font(.system(size: 16, weight: .medium)).foregroundColor(.white)
-                        .frame(maxWidth: .infinity).frame(height: 44)
-                        .background(CC.danger)
-                        .clipShape(RoundedRectangle(cornerRadius: CC.rMd, style: .continuous))
-                }
-                .disabled(busy || packet?.expired == true || packet?.finished == true)
-            }
+    private var card: some View {
+        VStack(spacing: 0) {
+            topRow
+            blessText
+            mainBlock
+            metaRow
+            claimsBlock
+        }
+        .background(Color(hex: 0xA5342A))
+        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .shadow(color: .black.opacity(0.28), radius: 22, y: 14)
+        .overlay(alignment: .topTrailing) { closeButton }
+    }
 
-            if let claims = packet?.claims, !claims.isEmpty {
-                VStack(alignment: .leading, spacing: 8) {
-                    ForEach(claims) { c in
-                        HStack(spacing: 8) {
-                            CCAvatar(url: c.avatarImage, name: c.nickname ?? "用户", size: 26)
-                            Text(c.nickname ?? "用户").font(.system(size: 13)).foregroundColor(CC.text)
-                            Spacer()
-                            Text(String(format: "¥%.2f", (c.amount ?? 0) / 100))
-                                .font(.system(size: 13)).foregroundColor(CC.text2)
-                        }
-                    }
-                }
-                .padding(14)
-                .background(CC.card)
-                .clipShape(RoundedRectangle(cornerRadius: CC.rMd, style: .continuous))
+    private var closeButton: some View {
+        Button { dismissAll() } label: {
+            CCIconView("i-x", size: 15, color: .white)
+                .frame(width: 30, height: 30)
+                .background(Color.black.opacity(0.12))
+                .clipShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .padding(12)
+    }
+
+    private var topRow: some View {
+        HStack(spacing: 10) {
+            CCAvatar(url: packet?.senderAvatarImage, name: sendName, size: 40)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(sendName)
+                    .font(.system(size: 13.5, weight: .semibold)).foregroundColor(.white)
+                    .lineLimit(1)
+                Text("发出的" + kindText)
+                    .font(.system(size: 12)).foregroundColor(.white.opacity(0.7))
             }
             Spacer(minLength: 0)
         }
-        .padding(16)
-        .background(CC.bg)
-        .task { await load() }
+        .padding(.top, 20).padding(.leading, 20).padding(.trailing, 54)
+    }
+
+    private var sendName: String {
+        let n = packet?.senderName ?? ""
+        return n.isEmpty ? "好友" : n
+    }
+
+    private var blessText: some View {
+        Text(packet?.blessing ?? "恭喜发财，大吉大利")
+            .font(.system(size: 19, weight: .semibold))
+            .foregroundColor(.white)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.top, 14).padding(.bottom, 2)
+            .padding(.leading, 20).padding(.trailing, 54)
+    }
+
+    @ViewBuilder
+    private var mainBlock: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            if let a = myAmount {
+                HStack(alignment: .firstTextBaseline, spacing: 3) {
+                    Text("¥").font(.system(size: 18, weight: .medium))
+                    Text(String(format: "%.2f", a / 100)).font(.system(size: 36, weight: .semibold))
+                }
+                .foregroundColor(.white)
+                Text("已存入零钱")
+                    .font(.system(size: 11.5)).foregroundColor(.white.opacity(0.62))
+                    .padding(.top, 6)
+            } else if packet?.expired == true {
+                emptyBlock(title: "红包已过期",
+                           note: "未领取的 ¥" + money(packet?.remaining ?? 0) + " 已退回发送者")
+            } else if packet?.finished == true {
+                emptyBlock(title: "手慢了，红包派完了", note: "下次记得快一点")
+            } else if packet?.isSender == true {
+                HStack(alignment: .firstTextBaseline, spacing: 2) {
+                    Text("剩余 ").font(.system(size: 15, weight: .semibold)).foregroundColor(.white)
+                    Text("¥" + money(packet?.remaining ?? 0))
+                        .font(.system(size: 21, weight: .semibold)).foregroundColor(.white)
+                    Text(" 待领取").font(.system(size: 15, weight: .semibold)).foregroundColor(.white)
+                }
+                Text("24 小时后未领取的金额自动退回你的零钱")
+                    .font(.system(size: 11.5)).foregroundColor(.white.opacity(0.58))
+                    .padding(.top, 6)
+            } else {
+                openBlock
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.top, 10).padding(.bottom, 4)
+        .padding(.horizontal, 20)
+    }
+
+    private func emptyBlock(title: String, note: String) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(title).font(.system(size: 15, weight: .semibold)).foregroundColor(.white)
+            Text(note).font(.system(size: 11.5)).foregroundColor(.white.opacity(0.58))
+        }
+        .padding(.vertical, 10)
+    }
+
+    private var openBlock: some View {
+        VStack(spacing: 12) {
+            Button { openPacket() } label: {
+                Text("開")
+                    .font(.system(size: 24, weight: .bold))
+                    .foregroundColor(Color(hex: 0x7A2F10))
+                    .frame(width: 72, height: 72)
+                    .background(Color(hex: 0xECD09B))
+                    .clipShape(Circle())
+                    .rotation3DEffect(.degrees(spinning ? 720 : 0),
+                                      axis: (x: 0, y: 1, z: 0))
+            }
+            .buttonStyle(.plain)
+            .opacity(armed ? 1 : 0.85)
+            .disabled(!armed || busy)
+            Text("领取后存入零钱")
+                .font(.system(size: 11)).foregroundColor(.white.opacity(0.56))
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.top, 8).padding(.bottom, 14)
+    }
+
+    private var metaRow: some View {
+        HStack(spacing: 10) {
+            Text(kindText + " · \(count) 个")
+            Spacer(minLength: 0)
+            Text(metaRight).lineLimit(1)
+        }
+        .font(.system(size: 11)).foregroundColor(.white.opacity(0.56))
+        .padding(.horizontal, 20)
+        .padding(.top, 11).padding(.bottom, 16)
+        .overlay(Rectangle().fill(Color.white.opacity(0.12)).frame(height: 0.5), alignment: .top)
+        .padding(.top, 10)
+    }
+
+    @ViewBuilder
+    private var claimsBlock: some View {
+        if !claims.isEmpty {
+            VStack(alignment: .leading, spacing: 0) {
+                Text("已领 ¥" + money((packet?.total ?? 0) - (packet?.remaining ?? 0)))
+                    .font(.system(size: 11)).foregroundColor(.white.opacity(0.58))
+                    .padding(.horizontal, 20).padding(.top, 11).padding(.bottom, 5)
+                VStack(spacing: 0) {
+                    ForEach(claims) { c in
+                        HStack(spacing: 9) {
+                            CCAvatar(url: c.avatarImage, name: c.nickname ?? "用户", size: 24)
+                            Text(c.nickname ?? "用户")
+                                .font(.system(size: 12.5)).foregroundColor(.white.opacity(0.9))
+                                .lineLimit(1)
+                            Spacer(minLength: 8)
+                            Text("¥" + money(c.amount ?? 0))
+                                .font(.system(size: 12.5)).foregroundColor(.white.opacity(0.88))
+                        }
+                        .padding(.horizontal, 20).padding(.vertical, 6)
+                    }
+                }
+                .padding(.top, 2).padding(.bottom, 8)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(Color.black.opacity(0.1))
+            .overlay(Rectangle().fill(Color.white.opacity(0.12)).frame(height: 0.5), alignment: .top)
+        }
+    }
+
+    private func money(_ fen: Double) -> String { String(format: "%.2f", fen / 100) }
+
+    private func dismissAll() {
+        dismiss()
+        onDone()
     }
 
     private func load() async {
-        do { packet = try await CCAPI.shared.packet(id: packetId) }
-        catch { engine.toast = error.localizedDescription }
+        do {
+            #if targetEnvironment(simulator)
+            packet = CCSimDemo.packetDetail(packetId)
+            #else
+            packet = try await CCAPI.shared.packet(id: packetId)
+            #endif
+        } catch { engine.toast = error.localizedDescription }
     }
 
-    private func open() {
+    private func openPacket() {
         busy = true
+        withAnimation(.easeInOut(duration: 0.75)) { spinning = true }
         Task {
+            try? await Task.sleep(nanoseconds: 700_000_000)
             do {
+                #if targetEnvironment(simulator)
+                let r = CCPacketOpenResp(packet: CCSimDemo.packetDetail(packetId, opened: true),
+                                         amount: 1888, balance: engine.me?.balance)
+                #else
                 let r = try await CCAPI.shared.openPacket(id: packetId)
+                #endif
                 packet = r.packet ?? packet
                 openedAmount = r.amount
                 if let b = r.balance { engine.applyBalance(b) }
-                engine.toast = "已放入零钱"
-                onDone()
+                engine.toast = "已存入零钱"
             } catch { engine.toast = error.localizedDescription }
+            spinning = false
             busy = false
         }
     }
@@ -569,82 +723,201 @@ struct TransferDetailSheet: View {
     var transferId: String
     var onDone: () -> Void
 
+    @Environment(\.dismiss) private var dismiss
     @State private var info: CCTransferInfo? = nil
     @State private var busy = false
 
-    private var statusText: String {
+    private var tone: UInt32 {
         switch info?.status {
-        case "accepted": return "已收款"
-        case "returned": return "已退回"
-        case "expired": return "已过期"
-        default: return "待收款"
+        case "accepted": return 0x3FAE78
+        case "pending": return 0xC99A52
+        default: return 0xA9A29A
         }
+    }
+
+    private var statusText: String {
+        let pending = info?.status == "pending" || info?.status == nil
+        if pending {
+            return info?.isReceiver == true ? "待你收款 · 24 小时内有效" : "已转账，等待对方收款"
+        }
+        if info?.status == "accepted" {
+            return info?.isReceiver == true ? "已收款，钱已存入零钱" : "对方已收款"
+        }
+        if info?.status == "returned" {
+            return info?.isSender == true ? "对方已退还，钱已退回你的零钱" : "你已退还这笔转账"
+        }
+        return "超过 24 小时未收款，钱已退回"
+    }
+
+    private var headline: String {
+        let who = info?.isSender == true ? (info?.toName ?? "好友") : (info?.fromName ?? "好友")
+        return info?.isSender == true ? "转账给 " + who : who + " 的转账"
+    }
+
+    private var otherAvatar: (Int?, String?) {
+        if info?.isSender == true { return (info?.toAvatar, info?.toAvatarImage) }
+        return (info?.fromAvatar, info?.fromAvatarImage)
+    }
+
+    private var noteText: String {
+        let n = (info?.note ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        return (n.isEmpty || n == "转账") ? "" : n
     }
 
     var body: some View {
-        VStack(spacing: 14) {
-            VStack(spacing: 8) {
-                CCIconView("i-transfer", size: 20, color: .white)
-                    .font(.system(size: 30)).foregroundColor(.white)
-                Text(String(format: "¥%.2f", (info?.amount ?? 0) / 100))
-                    .font(.system(size: 28, weight: .bold)).foregroundColor(.white)
-                Text(info?.note ?? "转账").font(.system(size: 12)).foregroundColor(.white.opacity(0.85))
-                Text(statusText).font(.system(size: 11)).foregroundColor(.white.opacity(0.8))
-            }
-            .frame(maxWidth: .infinity)
-            .padding(.vertical, 20)
-            .background(CC.green)
-            .clipShape(RoundedRectangle(cornerRadius: CC.rLg, style: .continuous))
-
-            if info?.isReceiver == true && info?.status == "pending" {
-                Button {
-                    act(accept: true)
-                } label: {
-                    Text("确认收款")
-                        .font(.system(size: 16, weight: .medium)).foregroundColor(.white)
-                        .frame(maxWidth: .infinity).frame(height: 44)
-                        .background(CC.green)
-                        .clipShape(RoundedRectangle(cornerRadius: CC.rMd, style: .continuous))
-                }
-                .disabled(busy)
-            }
-            if info?.isSender == true && info?.status == "pending" {
-                Button {
-                    act(accept: false)
-                } label: {
-                    Text("退回转账")
-                        .font(.system(size: 16, weight: .medium)).foregroundColor(CC.danger)
-                        .frame(maxWidth: .infinity).frame(height: 44)
-                        .background(CC.danger.opacity(0.12))
-                        .clipShape(RoundedRectangle(cornerRadius: CC.rMd, style: .continuous))
-                }
-                .disabled(busy)
-            }
-            if let at = info?.createdAt, at > 0 {
-                Text("发起时间：\(CCTime.full(at))").font(.system(size: 11)).foregroundColor(CC.text3)
-            }
-            Spacer(minLength: 0)
+        ZStack {
+            Color.black.opacity(0.45).ignoresSafeArea()
+                .onTapGesture { dismissAll() }
+            card.frame(maxWidth: 352)
         }
-        .padding(16)
-        .background(CC.bg)
         .task { await load() }
     }
 
+    private var card: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            topRow
+            amountText
+            HStack(spacing: 6) {
+                Circle().fill(Color(hex: tone)).frame(width: 6, height: 6)
+                Text(statusText).font(.system(size: 12)).foregroundColor(CC.text2)
+            }
+            .padding(.top, 8)
+            if !noteText.isEmpty {
+                Text(noteText).font(.system(size: 13)).foregroundColor(CC.text2)
+                    .lineLimit(3).padding(.top, 10)
+            }
+            metaRow
+            actionRow
+            Text(hintText)
+                .font(.system(size: 10.5)).foregroundColor(CC.text3)
+                .multilineTextAlignment(.center).lineSpacing(1)
+                .frame(maxWidth: .infinity).padding(.top, 10)
+        }
+        .padding(.top, 18).padding(.horizontal, 18).padding(.bottom, 14)
+        .background(CC.card)
+        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous)
+                    .stroke(CC.line, lineWidth: 0.5))
+        .shadow(color: .black.opacity(0.16), radius: 18, y: 10)
+        .overlay(alignment: .topTrailing) { closeButton }
+    }
+
+    private var closeButton: some View {
+        Button { dismissAll() } label: {
+            CCIconView("i-x", size: 14, color: CC.text3)
+                .frame(width: 28, height: 28)
+                .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .padding(10)
+    }
+
+    private var topRow: some View {
+        HStack(spacing: 10) {
+            CCAvatar(url: otherAvatar.1, name: headline, size: 40)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(headline)
+                    .font(.system(size: 13.5, weight: .semibold)).foregroundColor(CC.text)
+                    .lineLimit(1)
+                Text(info?.isSender == true ? "转账" : "收到转账")
+                    .font(.system(size: 11.5)).foregroundColor(CC.text3)
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(.trailing, 40)
+    }
+
+    private var amountText: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 2) {
+            Text("¥").font(.system(size: 18, weight: .medium)).foregroundColor(CC.text2)
+            Text(String(format: "%.2f", (info?.amount ?? 0) / 100))
+                .font(.system(size: 34, weight: .semibold)).foregroundColor(CC.text)
+        }
+        .padding(.top, 16)
+    }
+
+    private var metaRow: some View {
+        HStack(spacing: 12) {
+            Text(CCTime.full(info?.createdAt ?? 0)).lineLimit(1)
+            Spacer(minLength: 0)
+            Text("零钱")
+        }
+        .font(.system(size: 11.5)).foregroundColor(CC.text3)
+        .padding(.top, 10)
+        .overlay(Rectangle().fill(CC.line).frame(height: 0.5), alignment: .top)
+        .padding(.top, 14)
+    }
+
+    private var isPending: Bool { info?.status == nil || info?.status == "pending" }
+
+    @ViewBuilder
+    private var actionRow: some View {
+        HStack(spacing: 9) {
+            if isPending && info?.isReceiver == true {
+                tfxBtn("确认收款", primary: true) { act(accept: true) }
+                tfxBtn("立即退还", primary: false) { act(accept: false) }
+            } else if isPending {
+                tfxBtn("完成，等待对方收款", primary: false) { dismissAll() }
+            } else {
+                tfxBtn("知道了", primary: true) { dismissAll() }
+            }
+        }
+        .padding(.top, 15)
+    }
+
+    private func tfxBtn(_ title: String, primary: Bool, act: @escaping () -> Void) -> some View {
+        Button(action: act) {
+            Text(title)
+                .font(.system(size: 13.5, weight: .bold))
+                .foregroundColor(primary ? Color(hex: 0x5A3F12) : CC.text2)
+                .frame(maxWidth: .infinity).frame(height: 42)
+                .background(primary ? Color(hex: 0xECD09B) : Color.clear)
+                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                .overlay {
+                    if !primary {
+                        RoundedRectangle(cornerRadius: 12, style: .continuous)
+                            .stroke(CC.line, lineWidth: 1)
+                    }
+                }
+                .opacity(busy ? 0.55 : 1)
+        }
+        .buttonStyle(.plain)
+        .disabled(busy)
+    }
+
+    private var hintText: String {
+        isPending ? "单笔上限 50 万元 · 24 小时内无人收款自动退回"
+                  : "零钱由平台统一管理，如需充值请联系管理员"
+    }
+
+    private func dismissAll() {
+        dismiss()
+        onDone()
+    }
+
     private func load() async {
-        do { info = try await CCAPI.shared.transfer(id: transferId) }
-        catch { engine.toast = error.localizedDescription }
+        do {
+            #if targetEnvironment(simulator)
+            info = CCSimDemo.transferDetail(transferId)
+            #else
+            info = try await CCAPI.shared.transfer(id: transferId)
+            #endif
+        } catch { engine.toast = error.localizedDescription }
     }
 
     private func act(accept: Bool) {
         busy = true
         Task {
             do {
+                #if targetEnvironment(simulator)
+                info = CCSimDemo.transferDetail(transferId, status: accept ? "accepted" : "returned")
+                #else
                 let r = accept ? try await CCAPI.shared.acceptTransfer(id: transferId)
                                : try await CCAPI.shared.returnTransfer(id: transferId)
                 info = r.transfer ?? info
                 if let b = r.balance { engine.applyBalance(b) }
-                engine.toast = accept ? "已收款" : "已退回"
-                onDone()
+                #endif
+                engine.toast = accept ? "已收款，钱已存入零钱" : "已退还，钱已退回对方零钱"
             } catch { engine.toast = error.localizedDescription }
             busy = false
         }

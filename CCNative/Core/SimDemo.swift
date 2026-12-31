@@ -186,6 +186,33 @@ enum CCSimDemo {
         return (128800, txns)
     }
 
+    /// 红包详情（网页版 rp-card）：群拼手气红包，未领取 → 「開」按钮 + 已领名单
+    static func packetDetail(_ id: String, opened: Bool = false) -> CCPacket {
+        let claims = opened
+            ? [CCPacketClaim(userId: "u101", nickname: "林知夏", avatar: 1, avatarImage: nil,
+                             amount: 1888, at: now - 60 * 1000)]
+            : [CCPacketClaim(userId: "u103", nickname: "陈亦然", avatar: 6, avatarImage: nil,
+                             amount: 1666, at: now - 8 * 60 * 1000)]
+        return CCPacket(
+            id: id, convId: "g:g200", senderId: "u103", senderName: "陈亦然",
+            kind: "lucky", total: 8888, count: 5, remaining: opened ? 5334 : 7222,
+            remainCount: opened ? 3 : 4, blessing: "新年快乐，万事顺遂",
+            createdAt: now - 12 * 60 * 1000, expireAt: now + 24 * 3600 * 1000,
+            claims: claims, isSender: false, finished: false, expired: false,
+            mine: opened, myAmount: opened ? 1888 : nil,
+            senderAvatar: 6, senderAvatarImage: nil)
+    }
+
+    /// 转账详情（网页版 tfx-card）：妈妈转来 520，待我收款
+    static func transferDetail(_ id: String, status: String = "pending") -> CCTransferInfo {
+        CCTransferInfo(id: id, convId: "d:u101:u102", from: "u102", to: "u101",
+                       fromName: "妈妈", toName: "林知夏", amount: 52000,
+                       note: "生活费", status: status,
+                       createdAt: now - 6 * 60 * 1000, acceptedAt: nil,
+                       isSender: false, isReceiver: true,
+                       fromAvatar: 2, fromAvatarImage: nil, toAvatar: 1, toAvatarImage: nil)
+    }
+
     /// 群资料：产品小组（5 人）——截图里要出「5 位成员 · 3 人在线」和群公告条
     static func groupInfo(_ id: String) -> CCGroupInfo? {
         guard id == "g200" else { return nil }

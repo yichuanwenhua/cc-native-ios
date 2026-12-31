@@ -204,6 +204,8 @@ jobs:
           capture "group" "25-群聊" 6
           capture "packet" "26-发红包" 8
           capture "transfer" "27-转账" 8
+          capture "packetdetail" "28-红包详情" 9
+          capture "transferdetail" "29-收款详情" 9
           ls -l shots
 
       - uses: actions/upload-artifact@v4

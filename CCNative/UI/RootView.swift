@@ -183,6 +183,12 @@ extension RootView {
         case "transfer":
             nav.tab = .chat
             nav.select("d:u101:u102")
+        case "packetdetail":
+            nav.tab = .chat
+            nav.select("g:g200")
+        case "transferdetail":
+            nav.tab = .chat
+            nav.select("d:u101:u102")
         default: nav.tab = .chat
         }
     }

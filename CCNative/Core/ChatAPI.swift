@@ -29,6 +29,11 @@ struct CCPacket: Decodable {
     var isSender: Bool?
     var finished: Bool?
     var expired: Bool?
+    /// 我是否已领过 / 我领到的金额（网页版 p.mine / p.myAmount）
+    var mine: Bool?
+    var myAmount: Double?
+    var senderAvatar: Int?
+    var senderAvatarImage: String?
 }
 
 struct CCPacketOpenResp: Decodable {
@@ -51,6 +56,10 @@ struct CCTransferInfo: Decodable {
     var acceptedAt: Int?
     var isSender: Bool?
     var isReceiver: Bool?
+    var fromAvatar: Int?
+    var fromAvatarImage: String?
+    var toAvatar: Int?
+    var toAvatarImage: String?
 }
 
 struct CCTransferResp: Decodable {
