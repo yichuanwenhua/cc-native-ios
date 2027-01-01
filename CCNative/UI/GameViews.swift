@@ -13,24 +13,25 @@ struct GamesCenterPage: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            CCPageHeader(title: "游戏中心", onBack: onBack)
+            CCPageHeader(title: "小游戏", onBack: onBack)
             ScrollView {
                 VStack(alignment: .leading, spacing: 12) {
                     HStack(alignment: .top, spacing: 10) {
                         VStack(alignment: .leading, spacing: 4) {
                             Text("游戏中心")
-                                .font(.system(size: 18, weight: .bold))
+                                .font(.system(size: 22, weight: .bold))
                                 .foregroundColor(CC.text)
-                                .tracking(-0.3)
+                                .tracking(-0.5)
                             Text("随手来一局，或者拉个好友开局")
-                                .font(.system(size: 11))
+                                .font(.system(size: 12))
                                 .foregroundColor(CC.text3)
+                                .padding(.top, 1)
                         }
                         Spacer()
-                        CCIconView("i-gamepad", size: 19, color: CC.green)
-                            .frame(width: 34, height: 34)
+                        CCIconView("i-gamepad", size: 22, color: CC.green)
+                            .frame(width: 44, height: 44)
                             .background(CC.green.opacity(0.1))
-                            .clipShape(RoundedRectangle(cornerRadius: 11, style: .continuous))
+                            .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
                     }
                     .padding(.horizontal, 2)
 
@@ -70,19 +71,27 @@ struct GamesCenterPage: View {
         }
     }
 
+    // MARK: .gc2-card：86 方形封面 + 名字/标签/说明 + 人机对局·邀请好友
+
     private func gameCard(_ m: CCGameMeta) -> some View {
-        HStack(alignment: .top, spacing: 10) {
+        HStack(alignment: .top, spacing: 12) {
             ZStack {
                 m.gradient
+                // 封面右上角的白色高光（网页 ::after 的 135deg 白 20%）
+                LinearGradient(colors: [Color.white.opacity(0.2), .clear],
+                               startPoint: .topLeading, endPoint: .bottomTrailing)
                 CCIconView(m.icon, size: 40, color: .white)
-                    .shadow(color: .black.opacity(0.3), radius: 4, x: 0, y: 3)
+                    .shadow(color: .black.opacity(0.3), radius: 8, x: 0, y: 3)
             }
-            .frame(width: 66, height: 66)
-            .clipShape(RoundedRectangle(cornerRadius: 13, style: .continuous))
+            .frame(width: 86, height: 86)
+            .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
 
-            VStack(alignment: .leading, spacing: 3) {
-                HStack(spacing: 6) {
-                    Text(m.name).font(.system(size: 13.5, weight: .semibold)).foregroundColor(CC.text)
+            VStack(alignment: .leading, spacing: 4) {
+                HStack(spacing: 7) {
+                    Text(m.name)
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundColor(CC.text)
+                        .tracking(-0.2)
                     Text(m.tag)
                         .font(.system(size: 10))
                         .foregroundColor(CC.text3)
@@ -91,31 +100,29 @@ struct GamesCenterPage: View {
                         .clipShape(Capsule())
                 }
                 Text(m.desc)
-                    .font(.system(size: 11))
+                    .font(.system(size: 11.5))
+                    .lineSpacing(2)
                     .foregroundColor(CC.text3)
-                    .lineLimit(1)
-                HStack(spacing: 6) {
-                    Button {
-                        localMeta = m
-                    } label: {
+                    .fixedSize(horizontal: false, vertical: true)
+
+                HStack(spacing: 8) {
+                    Button { localMeta = m } label: {
                         Text("人机对局")
-                            .font(.system(size: 11.5, weight: .semibold))
+                            .font(.system(size: 12.5, weight: .semibold))
                             .foregroundColor(.white)
-                            .padding(.horizontal, 10)
-                            .frame(height: 28)
+                            .padding(.horizontal, 13)
+                            .frame(height: 30)
                             .background(CC.green)
                             .clipShape(Capsule())
                     }
                     .buttonStyle(.plain)
 
-                    Button {
-                        inviteType = m.key
-                    } label: {
+                    Button { inviteType = m.key } label: {
                         Text("邀请好友")
-                            .font(.system(size: 11.5))
+                            .font(.system(size: 12.5))
                             .foregroundColor(CC.text2)
-                            .padding(.horizontal, 10)
-                            .frame(height: 28)
+                            .padding(.horizontal, 13)
+                            .frame(height: 30)
                             .overlay(Capsule().stroke(CC.line, lineWidth: 1))
                     }
                     .buttonStyle(.plain)
@@ -124,10 +131,10 @@ struct GamesCenterPage: View {
             }
             Spacer(minLength: 0)
         }
-        .padding(10)
+        .padding(12)
         .background(CC.card)
-        .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(CC.line, lineWidth: 1))
-        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(CC.line, lineWidth: 1))
+        .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
     }
 }
 

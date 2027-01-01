@@ -23,15 +23,27 @@ struct CCGameMeta: Identifiable {
     static func meta(_ key: String) -> CCGameMeta {
         all.first { $0.key == key } ?? all[0]
     }
+    /// 网页版 .gc2-card.tone-a/b/c 的 150deg 深色封面（a 藏青、b 赭红、c 墨绿）
     var toneColors: [Color] {
         switch tone {
-        case 0: return [Color(hex: 0x34D399), Color(hex: 0x07C160), Color(hex: 0x06AD56)]
-        case 1: return [Color(hex: 0xF7A23B), Color(hex: 0xEF6E4A), Color(hex: 0xD93A30)]
-        default: return [Color(hex: 0x7C8CFF), Color(hex: 0x5B6BE8), Color(hex: 0x3F4AC0)]
+        case 0: return [Color(hex: 0x33447A), Color(hex: 0x1B2743)]
+        case 1: return [Color(hex: 0xC2542A), Color(hex: 0x7C2C16)]
+        default: return [Color(hex: 0x1F6B52), Color(hex: 0x0D3A2B)]
         }
     }
     var gradient: LinearGradient {
         LinearGradient(colors: toneColors, startPoint: .topLeading, endPoint: .bottomTrailing)
+    }
+    /// 网页版 .gm-art / .gm-wait-art 用的亮色渐变（140deg）
+    var brightColors: [Color] {
+        switch tone {
+        case 0: return [Color(hex: 0x2FB27A), Color(hex: 0x0F8A56)]
+        case 1: return [Color(hex: 0x6D7CF5), Color(hex: 0x4452CF)]
+        default: return [Color(hex: 0xF5A623), Color(hex: 0xE0762B)]
+        }
+    }
+    var brightGradient: LinearGradient {
+        LinearGradient(colors: brightColors, startPoint: .topLeading, endPoint: .bottomTrailing)
     }
 }
 
