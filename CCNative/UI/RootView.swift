@@ -164,7 +164,7 @@ extension RootView {
         case "wallet": nav.push(.wallet)
         case "cards": nav.push(.cards)
         case "profile": nav.push(.profile("u103"))
-        case "moments": nav.push(.moments)
+        case "moments", "compose": nav.push(.moments)
         case "topics": nav.push(.topics)
         case "nearby": nav.push(.nearby)
         case "welfare": nav.push(.welfare)

@@ -42,6 +42,7 @@ enum CCSimSeed {
         case "grouppanel", "groupmenu": return "grouppanel"
         case "chatinfo": return "chatinfo"
         case "game": return "game"
+        case "compose": return "compose"
         default: return ""
         }
     }

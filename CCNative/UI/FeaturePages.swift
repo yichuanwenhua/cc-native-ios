@@ -1414,6 +1414,8 @@ struct MomentsPage: View {
     @State private var draft = ""
     @State private var composing = false
     @State private var picks: [PhotosPickerItem] = []
+    @State private var thumbs: [UIImage] = []
+    @State private var uploading = false
     @State private var loading = true
 
     @State private var showCoverEdit = false
@@ -1457,6 +1459,11 @@ struct MomentsPage: View {
             topBar
         }
         .task { await load() }
+        .onAppear {
+            #if targetEnvironment(simulator)
+            if CCSimSeed.sheet == "compose" { composing = true }
+            #endif
+        }
         .sheet(isPresented: $composing) { composer }
         .onChange(of: coverPick) { item in
             guard let item else { return }
@@ -1576,35 +1583,133 @@ struct MomentsPage: View {
         .frame(height: 260)
     }
 
+    // MARK: .mo-sheet 发朋友圈弹层（对齐网页版：取消 / 标题 / 发布 + 文本 + 四列九宫格选图）
+
     private var composer: some View {
-        NavigationStack {
-            VStack(spacing: 12) {
-                TextEditor(text: $draft)
-                    .frame(minHeight: 120)
-                    .padding(8)
-                    .overlay(RoundedRectangle(cornerRadius: 8).stroke(CC.line))
-                PhotosPicker(selection: $picks, maxSelectionCount: 9, matching: .images) {
-                    HStack {
-                        CCIconView("i-image-plus", size: 20, color: CC.text3)
-                        Text(picks.isEmpty ? "添加图片" : "已选 \(picks.count) 张")
+        VStack(spacing: 0) {
+            ZStack {
+                Text("发朋友圈")
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundColor(CC.text)
+                HStack {
+                    Button { resetCompose() } label: {
+                        Text("取消").font(.system(size: 14)).foregroundColor(CC.text2)
                     }
-                    .font(.system(size: 14)).foregroundColor(CC.green)
+                    .buttonStyle(.plain)
+                    Spacer()
+                    Button { publish() } label: {
+                        Text(uploading ? "发布中…" : "发布")
+                            .font(.system(size: 13))
+                            .foregroundColor(.white)
+                            .frame(height: 30)
+                            .padding(.horizontal, 15)
+                            .background(CC.green)
+                            .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                              && thumbs.isEmpty || uploading)
+                    .opacity((draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                              && thumbs.isEmpty) ? 0.42 : 1)
                 }
-                Spacer()
             }
-            .padding(16)
-            .navigationTitle("发表动态")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("取消") { composing = false; draft = ""; picks = [] }
+            .frame(height: 54)
+
+            ScrollView {
+                TextEditor(text: $draft)
+                    .font(.system(size: 15))
+                    .foregroundColor(CC.text)
+                    .scrollContentBackground(.hidden)
+                    .frame(minHeight: 96, maxHeight: 220)
+                    .padding(.horizontal, -4)
+                    .overlay(alignment: .topLeading) {
+                        if draft.isEmpty {
+                            Text("这一刻的想法…")
+                                .font(.system(size: 15))
+                                .foregroundColor(CC.text3)
+                                .padding(.top, 8).padding(.leading, 1)
+                                .allowsHitTesting(false)
+                        }
+                    }
+
+                picksGrid
+                    .padding(.top, 10)
+            }
+        }
+        .padding(.horizontal, 16)
+        .padding(.bottom, 16)
+        .background(CC.card)
+        .presentationDetents([.height(384)])
+        .presentationDragIndicator(.hidden)
+        .onChange(of: picks) { list in
+            Task {
+                var out: [UIImage] = []
+                for item in list {
+                    if let data = try? await item.loadTransferable(type: Data.self),
+                       let img = UIImage(data: data) { out.append(img) }
                 }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("发布") { publish() }.disabled(draft.isEmpty && picks.isEmpty)
+                thumbs = out
+            }
+        }
+        .task {
+            #if targetEnvironment(simulator)
+            if CCSimSeed.sheet == "compose", thumbs.isEmpty {
+                draft = "周末在江边走了很久，风很舒服。"
+                thumbs = [1, 2].map { i in
+                    UIGraphicsImageRenderer(size: CGSize(width: 300, height: 300)).image { ctx in
+                        UIColor(i == 1 ? UIColor(red: 0.17, green: 0.76, blue: 0.44, alpha: 1)
+                                       : UIColor(red: 0.36, green: 0.55, blue: 0.95, alpha: 1)).setFill()
+                        ctx.fill(CGRect(x: 0, y: 0, width: 300, height: 300))
+                    }
+                }
+            }
+            #endif
+        }
+    }
+
+    private var picksGrid: some View {
+        let cols = Array(repeating: GridItem(.flexible(), spacing: 8), count: 4)
+        return LazyVGrid(columns: cols, spacing: 8) {
+            ForEach(Array(thumbs.enumerated()), id: \.offset) { idx, img in
+                Image(uiImage: img)
+                    .resizable()
+                    .aspectRatio(contentMode: .fill)
+                    .frame(maxWidth: .infinity)
+                    .aspectRatio(1, contentMode: .fit)
+                    .clipShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
+                    .overlay(alignment: .topTrailing) {
+                        Button {
+                            thumbs.remove(at: idx)
+                            if idx < picks.count { picks.remove(at: idx) }
+                        } label: {
+                            CCIconView("i-x", size: 12, color: .white)
+                                .frame(width: 20, height: 20)
+                                .background(Color.black.opacity(0.55))
+                                .clipShape(Circle())
+                        }
+                        .buttonStyle(.plain)
+                        .padding(3)
+                    }
+            }
+            if thumbs.count < 9 {
+                PhotosPicker(selection: $picks, maxSelectionCount: 9 - 0, matching: .images) {
+                    CCIconView("i-image-plus", size: 20, color: CC.text3)
+                        .frame(maxWidth: .infinity)
+                        .aspectRatio(1, contentMode: .fit)
+                        .background(CC.hover)
+                        .overlay(RoundedRectangle(cornerRadius: 9, style: .continuous)
+                            .strokeBorder(CC.line, style: StrokeStyle(lineWidth: 1, dash: [4, 4])))
+                        .clipShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
                 }
             }
         }
-        .presentationDetents([.medium, .large])
+    }
+
+    private func resetCompose() {
+        composing = false
+        draft = ""
+        picks = []
+        thumbs = []
     }
 
     private func load() async {
@@ -1637,22 +1742,38 @@ struct MomentsPage: View {
     }
 
     private func publish() {
+        guard !uploading else { return }
+        let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty || !thumbs.isEmpty else {
+            engine.toast = "写点字或者选张图再发"
+            return
+        }
+        uploading = true
         Task {
             var urls: [String] = []
-            for item in picks {
-                if let data = try? await item.loadTransferable(type: Data.self),
-                   let img = UIImage(data: data),
-                   let jpeg = img.jpegData(compressionQuality: 0.72),
+            #if targetEnvironment(simulator)
+            uploading = false
+            resetCompose()
+            await load()
+            return
+            #else
+            for img in thumbs {
+                if let jpeg = img.jpegData(compressionQuality: 0.72),
                    let up = try? await CCAPI.shared.uploadJPEG(jpeg) {
                     urls.append(up.url)
                 }
             }
             do {
                 _ = try await CCAPI.shared.call("/moments", method: "POST",
-                                                body: ["text": draft, "images": urls], as: CCEmpty.self)
-                composing = false; draft = ""; picks = []
+                                                body: ["text": text, "images": urls], as: CCEmpty.self)
+                uploading = false
+                resetCompose()
                 await load()
-            } catch { engine.toast = error.localizedDescription }
+            } catch {
+                uploading = false
+                engine.toast = error.localizedDescription
+            }
+            #endif
         }
     }
 }
