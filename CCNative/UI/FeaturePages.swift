@@ -1616,21 +1616,11 @@ struct MomentsPage: View {
             .frame(height: 54)
 
             ScrollView {
-                TextEditor(text: $draft)
+                TextField("这一刻的想法…", text: $draft, axis: .vertical)
                     .font(.system(size: 15))
+                    .lineSpacing(4)
                     .foregroundColor(CC.text)
-                    .scrollContentBackground(.hidden)
-                    .frame(minHeight: 96, maxHeight: 220)
-                    .padding(.horizontal, -4)
-                    .overlay(alignment: .topLeading) {
-                        if draft.isEmpty {
-                            Text("这一刻的想法…")
-                                .font(.system(size: 15))
-                                .foregroundColor(CC.text3)
-                                .padding(.top, 8).padding(.leading, 1)
-                                .allowsHitTesting(false)
-                        }
-                    }
+                    .lineLimit(4...12)
 
                 picksGrid
                     .padding(.top, 10)
@@ -1639,7 +1629,7 @@ struct MomentsPage: View {
         .padding(.horizontal, 16)
         .padding(.bottom, 16)
         .background(CC.card)
-        .presentationDetents([.height(384)])
+        .presentationDetents([.height(330), .large])
         .presentationDragIndicator(.hidden)
         .onChange(of: picks) { list in
             Task {
@@ -1672,12 +1662,14 @@ struct MomentsPage: View {
     private var picksGrid: some View {
         let cols = Array(repeating: GridItem(.flexible(), spacing: 8), count: 4)
         return LazyVGrid(columns: cols, spacing: 8) {
-            ForEach(Array(thumbs.enumerated()), id: \.offset) { idx, img in
-                Image(uiImage: img)
-                    .resizable()
-                    .aspectRatio(contentMode: .fill)
-                    .frame(maxWidth: .infinity)
+            ForEach(thumbs.indices, id: \.self) { idx in
+                Color.clear
                     .aspectRatio(1, contentMode: .fit)
+                    .overlay(
+                        Image(uiImage: thumbs[idx])
+                            .resizable()
+                            .aspectRatio(contentMode: .fill)
+                    )
                     .clipShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
                     .overlay(alignment: .topTrailing) {
                         Button {
@@ -1694,13 +1686,15 @@ struct MomentsPage: View {
                     }
             }
             if thumbs.count < 9 {
-                PhotosPicker(selection: $picks, maxSelectionCount: 9 - 0, matching: .images) {
-                    CCIconView("i-image-plus", size: 20, color: CC.text3)
-                        .frame(maxWidth: .infinity)
+                PhotosPicker(selection: $picks, maxSelectionCount: 9, matching: .images) {
+                    Color.clear
                         .aspectRatio(1, contentMode: .fit)
+                        .overlay(CCIconView("i-image-plus", size: 20, color: CC.text3))
                         .background(CC.hover)
-                        .overlay(RoundedRectangle(cornerRadius: 9, style: .continuous)
-                            .strokeBorder(CC.line, style: StrokeStyle(lineWidth: 1, dash: [4, 4])))
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 9, style: .continuous)
+                                .strokeBorder(CC.line, style: StrokeStyle(lineWidth: 1, dash: [4, 4]))
+                        )
                         .clipShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
                 }
             }
