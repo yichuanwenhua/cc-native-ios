@@ -461,15 +461,18 @@ struct CCBoardView: View {
                                              center: .init(x: 0.35, y: 0.3), startRadius: 0.5, endRadius: step * 0.55))
                         .frame(width: step * 0.92, height: step * 0.92)
                         .overlay(Circle().stroke(Color.black.opacity(v == 1 ? 0.5 : 0.15), lineWidth: 0.6))
-                        .overlay(winLine.contains(i) ? Circle().stroke(Color(hex: 0xFA5151), lineWidth: 2) : nil)
+                        .overlay(winLine.contains(i) ? Circle().stroke(CC.green.opacity(0.5), lineWidth: 2) : nil)
                         .position(x: x, y: y)
                 }
             }
             if let last = lastMove {
                 let x = pad + CGFloat(last % 15) * step
                 let y = pad + CGFloat(last / 15) * step
-                Circle().stroke(Color(hex: 0xFA5151), lineWidth: 1.6)
-                    .frame(width: step * 0.42, height: step * 0.42)
+                let mark = last < board.count ? board[last] : 0
+                // 网页版：最后一手是一颗淡绿实心小点，不是描边环
+                Circle()
+                    .fill(mark == 1 ? Color(hex: 0x78EBAF).opacity(0.95) : CC.green.opacity(0.95))
+                    .frame(width: max(2.6, step * 0.36), height: max(2.6, step * 0.36))
                     .position(x: x, y: y)
             }
         }
@@ -497,7 +500,11 @@ struct CCBoardView: View {
                                                  : [Color(hex: 0xFFD769), Color(hex: 0xE8A81B)],
                                                  center: .init(x: 0.35, y: 0.3), startRadius: 1, endRadius: cw * 0.5))
                             .frame(width: cw * 0.74, height: cw * 0.74)
-                            .overlay(winLine.contains(idx) ? Circle().stroke(Color.white, lineWidth: 2) : nil)
+                            .overlay(Circle().fill(Color.white.opacity(v == 1 ? 0.14 : 0.30))
+                                .frame(width: cw * 0.74 * 0.84, height: cw * 0.74 * 0.84))
+                            .overlay(winLine.contains(idx)
+                                     ? Circle().stroke(Color.white.opacity(0.9), lineWidth: 2.5)
+                                     : (lastMove == idx ? Circle().stroke(Color.white.opacity(0.55), lineWidth: 2) : nil))
                     }
                 }
                 .position(x: cx, y: cy)
@@ -509,7 +516,7 @@ struct CCBoardView: View {
         let pad = side * 0.045
         let cell = (side - pad * 2) / 8
         return ZStack {
-            LinearGradient(colors: [Color(hex: 0x2F8A62), Color(hex: 0x1F6B4A)],
+            LinearGradient(colors: [Color(hex: 0x2AA277), Color(hex: 0x1C8A63), Color(hex: 0x126B4B)],
                            startPoint: .topLeading, endPoint: .bottomTrailing)
             Canvas { ctx, size in
                 var path = Path()

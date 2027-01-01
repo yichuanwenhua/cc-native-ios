@@ -208,11 +208,29 @@ struct ChatInfoSheet: View {
     // MARK: 数据
 
     private func load() async {
-        if let cached = engine.friends.first(where: { $0.id == peerId }) { user = cached }
+        let cached = engine.friends.first { $0.id == peerId }
         #if targetEnvironment(simulator)
-        if user == nil { user = CCSimDemo.user(peerId) }
+        // 演示数据里好友行不带地区/签名，名片表更全，优先用名片
+        if let card = CCSimDemo.user(peerId) {
+            var merged = card
+            merged.remark = cached?.remark ?? card.remark
+            if merged.avatar == nil { merged.avatar = cached?.avatar }
+            user = merged
+        } else {
+            user = cached
+        }
         #else
-        if let p = try? await CCAPI.shared.profile(userId: peerId) { user = p.user ?? user }
+        user = cached
+        if let p = try? await CCAPI.shared.profile(userId: peerId) {
+            var merged = p.user ?? CCUser(id: peerId)
+            // 名片优先，好友列表里的备注 / 头像色号兜底
+            if merged.region?.isEmpty != false { merged.region = cached?.region }
+            if merged.signature?.isEmpty != false { merged.signature = cached?.signature }
+            merged.remark = cached?.remark ?? merged.remark
+            if merged.avatar == nil { merged.avatar = cached?.avatar }
+            if merged.avatarImage == nil { merged.avatarImage = cached?.avatarImage }
+            user = merged
+        }
         #endif
     }
 

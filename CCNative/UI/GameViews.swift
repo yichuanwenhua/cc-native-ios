@@ -477,13 +477,16 @@ struct ServerGameSheet: View {
     var body: some View {
         VStack(spacing: 0) {
             head
-            ScrollView {
-                VStack(spacing: 0) {
+            GeometryReader { geo in
+                ScrollView {
+                    VStack(spacing: 0) {
                     players
                     if game.isWaiting {
                         waitingBlock
                     } else {
+                        Spacer(minLength: 0)
                         board
+                        Spacer(minLength: 0)
                     }
                     if !passTip.isEmpty {
                         Text(passTip)
@@ -495,10 +498,12 @@ struct ServerGameSheet: View {
                         Text(error).font(.system(size: 12)).foregroundColor(CC.danger)
                             .frame(maxWidth: .infinity).padding(.top, 8)
                     }
+                    }
+                    .frame(minHeight: geo.size.height - 32, alignment: .top)
+                    .padding(.horizontal, 18)
+                    .padding(.top, 16)
+                    .padding(.bottom, 16)
                 }
-                .padding(.horizontal, 18)
-                .padding(.top, 16)
-                .padding(.bottom, 16)
             }
             foot
         }
@@ -585,7 +590,7 @@ struct ServerGameSheet: View {
             }
             Spacer(minLength: 0)
         }
-        .padding(.horizontal, 10).padding(.vertical, 8)
+        .padding(.horizontal, 7).padding(.vertical, 6)
         .frame(maxWidth: .infinity)
         .background(active ? CC.green.opacity(0.07) : Color.clear)
         .overlay(RoundedRectangle(cornerRadius: 13, style: .continuous)
