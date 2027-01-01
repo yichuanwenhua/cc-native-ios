@@ -229,7 +229,7 @@ struct ChatView: View {
         }
         .sheet(item: $openGame) { box in
             ServerGameSheet(convId: convId, initial: box.game)
-                .presentationDetents([.large])
+                .presentationDragIndicator(.hidden)
         }
         .onChange(of: openGameId) { id in
             guard let id, !id.isEmpty else { return }

@@ -484,9 +484,7 @@ struct ServerGameSheet: View {
                     if game.isWaiting {
                         waitingBlock
                     } else {
-                        Spacer(minLength: 0)
                         board
-                        Spacer(minLength: 0)
                     }
                     if !passTip.isEmpty {
                         Text(passTip)
@@ -508,7 +506,18 @@ struct ServerGameSheet: View {
             foot
         }
         .background(CC.panel)
+        // 网页版小游戏卡片是「贴着内容」的浮卡（#glCard），这里按内容高度给 detent
+        .presentationDetents([.height(cardHeight)])
+        .presentationDragIndicator(.hidden)
         .task { await poll() }
+    }
+
+    /// 头部 62 + 玩家行 74 + 棋盘(屏宽-36) + 底部 78 的贴内容高度
+    private var cardHeight: CGFloat {
+        let width = UIScreen.main.bounds.width
+        let boardSide = width - 36
+        let base: CGFloat = game.isWaiting ? 300 : (62 + 74 + boardSide + 78)
+        return min(base, UIScreen.main.bounds.height * 0.9)
     }
 
     // MARK: #glHead：返回 + 标题/状态 + 关闭，顶部绿渐变、底部分隔线
