@@ -1657,8 +1657,10 @@ struct MomentsPage: View {
                 draft = "周末在江边走了很久，风很舒服。"
                 thumbs = [1, 2].map { i in
                     UIGraphicsImageRenderer(size: CGSize(width: 300, height: 300)).image { ctx in
-                        UIColor(i == 1 ? UIColor(red: 0.17, green: 0.76, blue: 0.44, alpha: 1)
-                                       : UIColor(red: 0.36, green: 0.55, blue: 0.95, alpha: 1)).setFill()
+                        let tint = i == 1
+                            ? UIColor(red: 0.17, green: 0.76, blue: 0.44, alpha: 1)
+                            : UIColor(red: 0.36, green: 0.55, blue: 0.95, alpha: 1)
+                        tint.setFill()
                         ctx.fill(CGRect(x: 0, y: 0, width: 300, height: 300))
                     }
                 }
