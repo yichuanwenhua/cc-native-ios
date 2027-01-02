@@ -37,6 +37,7 @@ struct GiftPopOverlay: View {
     @State private var floatUp = false
     @State private var twinkle = false
     @State private var popped = false
+    @State private var cardH: CGFloat = 470
 
     private var isCard: Bool { notice.isCard }
     private var amountText: String {
@@ -81,6 +82,7 @@ struct GiftPopOverlay: View {
     private var backdrop: some View {
         ZStack {
             Rectangle().fill(.ultraThinMaterial)
+                .environment(\.colorScheme, .dark)
             Color(hexInt: 0x07080B).opacity(0.66)
             RadialGradient(colors: [GFP.gold.opacity(0.12), .clear],
                            center: UnitPoint(x: 0.5, y: 0.32),
@@ -135,9 +137,17 @@ struct GiftPopOverlay: View {
                                        .init(color: GFP.cardMid, location: 0.42),
                                        .init(color: GFP.cardBottom, location: 1)],
                                startPoint: .top, endPoint: .bottom)
-                decorations
+                decorations(cardW: cardW, cardH: cardH)
             }
+            .frame(width: cardW, height: cardH, alignment: .topLeading)
         }
+        .background(
+            GeometryReader { g in
+                Color.clear
+                    .onAppear { if g.size.height > 1 { cardH = g.size.height } }
+                    .onChange(of: g.size.height) { h in if h > 1 { cardH = h } }
+            }
+        )
         .clipShape(RoundedRectangle(cornerRadius: rad, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: rad, style: .continuous)
             .stroke(GFP.gold.opacity(0.26), lineWidth: 1))
@@ -146,37 +156,37 @@ struct GiftPopOverlay: View {
         .shadow(color: GFP.gold.opacity(popped ? 0.35 : 0), radius: popped ? 30 : 0)
     }
 
-    private var decorations: some View {
-        GeometryReader { g in
-            ZStack(alignment: .topLeading) {
-                RadialGradient(colors: [GFP.gold.opacity(0.34), GFP.gold.opacity(0.06), .clear],
-                               center: .center, startRadius: 0, endRadius: 160)
-                    .frame(width: 320, height: 220)
-                    .offset(x: (g.size.width - 320) / 2, y: -70)
+    /// 装饰层：光晕 / 虚线环 / 飘落金点，全部按卡片宽高显式定位
+    private func decorations(cardW: CGFloat, cardH: CGFloat) -> some View {
+        ZStack(alignment: .topLeading) {
+            RadialGradient(colors: [GFP.gold.opacity(0.34), GFP.gold.opacity(0.06), .clear],
+                           center: .center, startRadius: 0, endRadius: 160)
+                .frame(width: 320, height: 220)
+                .offset(x: (cardW - 320) / 2, y: -70)
 
+            Circle()
+                .strokeBorder(GFP.gold.opacity(0.22),
+                              style: StrokeStyle(lineWidth: 1, dash: [4, 4]))
+                .frame(width: 168, height: 168)
+                .offset(x: (cardW - 168) / 2, y: 24)
+                .rotationEffect(.degrees(spin ? 360 : 0))
+                .animation(.linear(duration: 26).repeatForever(autoreverses: false), value: spin)
+
+            ForEach(Array(GiftPopOverlay.sparkles.enumerated()), id: \.offset) { _, p in
                 Circle()
-                    .strokeBorder(GFP.gold.opacity(0.22),
-                                  style: StrokeStyle(lineWidth: 1, dash: [4, 4]))
-                    .frame(width: 168, height: 168)
-                    .offset(x: (g.size.width - 168) / 2, y: 24)
-                    .rotationEffect(.degrees(spin ? 360 : 0))
-                    .animation(.linear(duration: 26).repeatForever(autoreverses: false), value: spin)
-
-                ForEach(Array(GiftPopOverlay.sparkles.enumerated()), id: \.offset) { i, p in
-                    Circle()
-                        .fill(Color(hexInt: 0xFFE7AD))
-                        .frame(width: 3, height: 3)
-                        .shadow(color: Color(hexInt: 0xFFE2A0).opacity(0.9), radius: 3)
-                        .offset(x: g.size.width * p.x - 1.5, y: g.size.height * p.y - 1.5)
-                        .opacity(twinkle ? 0.95 : 0)
-                        .scaleEffect(twinkle ? 1 : 0.6)
-                        .offset(y: twinkle ? -4 : 2)
-                        .animation(.easeInOut(duration: 1.7)
-                            .repeatForever(autoreverses: true)
-                            .delay(p.delay), value: twinkle)
-                }
+                    .fill(Color(hexInt: 0xFFE7AD))
+                    .frame(width: 3, height: 3)
+                    .shadow(color: Color(hexInt: 0xFFE2A0).opacity(0.9), radius: 3)
+                    .offset(x: cardW * p.x - 1.5, y: cardH * p.y - 1.5)
+                    .opacity(twinkle ? 0.95 : 0)
+                    .scaleEffect(twinkle ? 1 : 0.6)
+                    .offset(y: twinkle ? -4 : 2)
+                    .animation(.easeInOut(duration: 1.7)
+                        .repeatForever(autoreverses: true)
+                        .delay(p.delay), value: twinkle)
             }
         }
+        .frame(width: cardW, height: cardH, alignment: .topLeading)
         .allowsHitTesting(false)
     }
 
