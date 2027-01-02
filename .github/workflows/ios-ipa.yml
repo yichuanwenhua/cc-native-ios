@@ -160,18 +160,19 @@ jobs:
           booted() {
             xcrun simctl list devices | grep "$UDID" | grep -q "Booted"
           }
-          for attempt in 1 2 3; do
+          # 不再用 bootstatus -b（它会无限等），也不再 erase（erase 后首启更慢）：
+          # boot 之后自己轮询 Booted，最多等 10 分钟，还没起就 shutdown 再来一次
+          for attempt in 1 2; do
             echo "== boot attempt $attempt =="
-            run_limited 240 xcrun simctl boot "$UDID" || echo "simctl boot 退出码 $?"
-            run_limited 300 xcrun simctl bootstatus "$UDID" -b || echo "bootstatus 超时或失败"
-            for i in $(seq 1 40); do
+            run_limited 180 xcrun simctl boot "$UDID" || echo "simctl boot 退出码 $?"
+            for i in $(seq 1 120); do
               booted && break
               sleep 5
             done
             booted && break
-            echo "尝试 $attempt 未起机，erase 后重试"
-            run_limited 90 xcrun simctl shutdown "$UDID" || true
-            run_limited 180 xcrun simctl erase "$UDID" || true
+            echo "尝试 $attempt 未起机，shutdown 后重试"
+            run_limited 60 xcrun simctl shutdown "$UDID" || true
+            sleep 5
           done
           if ! booted; then
             echo "模拟器始终起不来"; xcrun simctl list devices; exit 1
