@@ -93,60 +93,58 @@ struct GiftPopOverlay: View {
 
     private func card(cardW: CGFloat, hpad: CGFloat, rad: CGFloat,
                       titleSize: CGFloat, emSize: CGFloat) -> some View {
-        ZStack(alignment: .topLeading) {
-            LinearGradient(stops: [.init(color: GFP.cardTop, location: 0),
-                                   .init(color: GFP.cardMid, location: 0.42),
-                                   .init(color: GFP.cardBottom, location: 1)],
-                           startPoint: .top, endPoint: .bottom)
-
-            decorations
-
-            VStack(spacing: 0) {
-                giftWrap
-                fromRow.padding(.top, 2).padding(.bottom, 10)
-                Text(isCard ? "好友送礼" : "会员礼物")
-                    .font(.system(size: 10.5, weight: .medium))
-                    .tracking(3.4)
-                    .foregroundColor(GFP.gold.opacity(0.85))
-                    .padding(.bottom, 8)
-                titleBlock(titleSize: titleSize, emSize: emSize)
-                Text(subText)
+        // 内容和装饰分层：装饰走 background，避免 GeometryReader 把卡片撑满整屏
+        VStack(spacing: 0) {
+            giftWrap
+            fromRow.padding(.top, 2).padding(.bottom, 10)
+            Text(isCard ? "好友送礼" : "会员礼物")
+                .font(.system(size: 10.5, weight: .medium))
+                .tracking(3.4)
+                .foregroundColor(GFP.gold.opacity(0.85))
+                .padding(.bottom, 8)
+            titleBlock(titleSize: titleSize, emSize: emSize)
+            Text(subText)
+                .font(.system(size: 12.5))
+                .lineSpacing(3)
+                .multilineTextAlignment(.center)
+                .foregroundColor(.white.opacity(0.52))
+                .padding(.bottom, notice.note == nil ? 18 : 0)
+            if let note = notice.note, !note.isEmpty {
+                Text("「\(note)」")
                     .font(.system(size: 12.5))
                     .lineSpacing(3)
                     .multilineTextAlignment(.center)
-                    .foregroundColor(.white.opacity(0.52))
-                    .padding(.bottom, notice.note == nil ? 18 : 0)
-                if let note = notice.note, !note.isEmpty {
-                    Text("「\(note)」")
-                        .font(.system(size: 12.5))
-                        .lineSpacing(3)
-                        .multilineTextAlignment(.center)
-                        .foregroundColor(Color(hexInt: 0xFFECC2).opacity(0.92))
-                        .padding(.horizontal, 12).padding(.vertical, 9)
-                        .frame(maxWidth: .infinity)
-                        .background(GFP.gold.opacity(0.09))
-                        .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous)
-                            .stroke(GFP.gold.opacity(0.16), lineWidth: 1))
-                        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-                        .padding(.top, 0).padding(.bottom, 16)
-                }
-                actions
+                    .foregroundColor(Color(hexInt: 0xFFECC2).opacity(0.92))
+                    .padding(.horizontal, 12).padding(.vertical, 9)
+                    .frame(maxWidth: .infinity)
+                    .background(GFP.gold.opacity(0.09))
+                    .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous)
+                        .stroke(GFP.gold.opacity(0.16), lineWidth: 1))
+                    .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                    .padding(.bottom, 16)
             }
-            .padding(.top, 26)
-            .padding(.horizontal, hpad)
-            .padding(.bottom, narrowPad)
-
-            closeButton
+            actions
         }
+        .padding(.top, 26)
+        .padding(.horizontal, hpad)
+        .padding(.bottom, 22)
         .frame(width: cardW)
+        .background(alignment: .topLeading) {
+            ZStack(alignment: .topLeading) {
+                LinearGradient(stops: [.init(color: GFP.cardTop, location: 0),
+                                       .init(color: GFP.cardMid, location: 0.42),
+                                       .init(color: GFP.cardBottom, location: 1)],
+                               startPoint: .top, endPoint: .bottom)
+                decorations
+            }
+        }
         .clipShape(RoundedRectangle(cornerRadius: rad, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: rad, style: .continuous)
             .stroke(GFP.gold.opacity(0.26), lineWidth: 1))
+        .overlay(alignment: .topTrailing) { closeButton }
         .shadow(color: .black.opacity(0.58), radius: 37, x: 0, y: 20)
         .shadow(color: GFP.gold.opacity(popped ? 0.35 : 0), radius: popped ? 30 : 0)
     }
-
-    private var narrowPad: CGFloat { 22 }
 
     private var decorations: some View {
         GeometryReader { g in
@@ -300,16 +298,13 @@ struct GiftPopOverlay: View {
     }
 
     private var closeButton: some View {
-        HStack {
-            Spacer(minLength: 0)
-            Button { onClose() } label: {
-                CCIconView("i-x", size: 14, color: .white.opacity(0.6))
-                    .frame(width: 28, height: 28)
-                    .background(Color.white.opacity(0.07))
-                    .clipShape(Circle())
-            }
-            .buttonStyle(.plain)
+        Button { onClose() } label: {
+            CCIconView("i-x", size: 14, color: .white.opacity(0.6))
+                .frame(width: 28, height: 28)
+                .background(Color.white.opacity(0.07))
+                .clipShape(Circle())
         }
+        .buttonStyle(.plain)
         .padding(.top, 12)
         .padding(.trailing, 12)
     }
