@@ -37,7 +37,6 @@ struct GiftPopOverlay: View {
     @State private var floatUp = false
     @State private var twinkle = false
     @State private var popped = false
-    @State private var cardH: CGFloat = 470
 
     private var isCard: Bool { notice.isCard }
     private var amountText: String {
@@ -131,23 +130,15 @@ struct GiftPopOverlay: View {
         .padding(.horizontal, hpad)
         .padding(.bottom, 22)
         .frame(width: cardW)
-        .background(alignment: .topLeading) {
-            ZStack(alignment: .topLeading) {
+        .background {
+            ZStack {
                 LinearGradient(stops: [.init(color: GFP.cardTop, location: 0),
                                        .init(color: GFP.cardMid, location: 0.42),
                                        .init(color: GFP.cardBottom, location: 1)],
                                startPoint: .top, endPoint: .bottom)
-                decorations(cardW: cardW, cardH: cardH)
+                starsLayer
             }
-            .frame(width: cardW, height: cardH, alignment: .topLeading)
         }
-        .background(
-            GeometryReader { g in
-                Color.clear
-                    .onAppear { if g.size.height > 1 { cardH = g.size.height } }
-                    .onChange(of: g.size.height) { h in if h > 1 { cardH = h } }
-            }
-        )
         .clipShape(RoundedRectangle(cornerRadius: rad, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: rad, style: .continuous)
             .stroke(GFP.gold.opacity(0.26), lineWidth: 1))
@@ -156,39 +147,15 @@ struct GiftPopOverlay: View {
         .shadow(color: GFP.gold.opacity(popped ? 0.35 : 0), radius: popped ? 30 : 0)
     }
 
-    /// 装饰层：光晕 / 虚线环 / 飘落金点
-    /// 全部用「相对卡片中心」的偏移定位，避免 GeometryReader / 手动左上角算错位
-    private func decorations(cardW: CGFloat, cardH: CGFloat) -> some View {
-        ZStack {
-            // .gfp-halo：顶部 -70，320×220
-            RadialGradient(colors: [GFP.gold.opacity(0.34), GFP.gold.opacity(0.06), .clear],
-                           center: .center, startRadius: 0, endRadius: 160)
-                .frame(width: 320, height: 220)
-                .offset(y: -cardH / 2 + 40)
-
-            // .gfp-ring：top 24，168×168 虚线环
-            Circle()
-                .strokeBorder(GFP.gold.opacity(0.22),
-                              style: StrokeStyle(lineWidth: 1, dash: [4, 4]))
-                .frame(width: 168, height: 168)
-                .offset(y: -cardH / 2 + 108)
-                .rotationEffect(.degrees(spin ? 360 : 0))
-                .animation(.linear(duration: 26).repeatForever(autoreverses: false), value: spin)
-
-            ForEach(Array(GiftPopOverlay.sparkles.enumerated()), id: \.offset) { _, p in
-                Circle()
-                    .fill(Color(hexInt: 0xFFE7AD))
-                    .frame(width: 3, height: 3)
-                    .shadow(color: Color(hexInt: 0xFFE2A0).opacity(0.9), radius: 3)
-                    .offset(x: cardW * (p.x - 0.5), y: cardH * (p.y - 0.5))
-                    .opacity(twinkle ? 0.95 : 0)
-                    .scaleEffect(twinkle ? 1 : 0.6)
-                    .animation(.easeInOut(duration: 1.7)
-                        .repeatForever(autoreverses: true)
-                        .delay(p.delay), value: twinkle)
+    /// 飘落金点：用 Canvas 按卡片宽高的百分比画，不受布局影响
+    private var starsLayer: some View {
+        Canvas { ctx, size in
+            for p in GiftPopOverlay.sparkles {
+                let r = CGRect(x: size.width * p.x - 1.5, y: size.height * p.y - 1.5,
+                               width: 3, height: 3)
+                ctx.fill(Path(ellipseIn: r), with: .color(Color(hexInt: 0xFFE7AD).opacity(0.85)))
             }
         }
-        .frame(width: cardW, height: cardH)
         .allowsHitTesting(false)
     }
 
@@ -208,6 +175,21 @@ struct GiftPopOverlay: View {
 
     private var giftWrap: some View {
         ZStack {
+            // .gfp-halo：顶部金色光晕
+            RadialGradient(colors: [GFP.gold.opacity(0.34), GFP.gold.opacity(0.06), .clear],
+                           center: .center, startRadius: 0, endRadius: 160)
+                .frame(width: 320, height: 220)
+                .offset(y: 8)
+
+            // .gfp-ring：168 虚线环，26s 转一圈
+            Circle()
+                .strokeBorder(GFP.gold.opacity(0.22),
+                              style: StrokeStyle(lineWidth: 1, dash: [4, 4]))
+                .frame(width: 168, height: 168)
+                .offset(y: 20)
+                .rotationEffect(.degrees(spin ? 360 : 0))
+                .animation(.linear(duration: 26).repeatForever(autoreverses: false), value: spin)
+
             GiftBoxShape()
                 .frame(width: 122, height: 116)
             // .gfp-gift-shine：左上斜向白色高光
