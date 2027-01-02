@@ -156,19 +156,22 @@ struct GiftPopOverlay: View {
         .shadow(color: GFP.gold.opacity(popped ? 0.35 : 0), radius: popped ? 30 : 0)
     }
 
-    /// 装饰层：光晕 / 虚线环 / 飘落金点，全部按卡片宽高显式定位
+    /// 装饰层：光晕 / 虚线环 / 飘落金点
+    /// 全部用「相对卡片中心」的偏移定位，避免 GeometryReader / 手动左上角算错位
     private func decorations(cardW: CGFloat, cardH: CGFloat) -> some View {
-        ZStack(alignment: .topLeading) {
+        ZStack {
+            // .gfp-halo：顶部 -70，320×220
             RadialGradient(colors: [GFP.gold.opacity(0.34), GFP.gold.opacity(0.06), .clear],
                            center: .center, startRadius: 0, endRadius: 160)
                 .frame(width: 320, height: 220)
-                .offset(x: (cardW - 320) / 2, y: -70)
+                .offset(y: -cardH / 2 + 40)
 
+            // .gfp-ring：top 24，168×168 虚线环
             Circle()
                 .strokeBorder(GFP.gold.opacity(0.22),
                               style: StrokeStyle(lineWidth: 1, dash: [4, 4]))
                 .frame(width: 168, height: 168)
-                .offset(x: (cardW - 168) / 2, y: 24)
+                .offset(y: -cardH / 2 + 108)
                 .rotationEffect(.degrees(spin ? 360 : 0))
                 .animation(.linear(duration: 26).repeatForever(autoreverses: false), value: spin)
 
@@ -177,16 +180,15 @@ struct GiftPopOverlay: View {
                     .fill(Color(hexInt: 0xFFE7AD))
                     .frame(width: 3, height: 3)
                     .shadow(color: Color(hexInt: 0xFFE2A0).opacity(0.9), radius: 3)
-                    .offset(x: cardW * p.x - 1.5, y: cardH * p.y - 1.5)
+                    .offset(x: cardW * (p.x - 0.5), y: cardH * (p.y - 0.5))
                     .opacity(twinkle ? 0.95 : 0)
                     .scaleEffect(twinkle ? 1 : 0.6)
-                    .offset(y: twinkle ? -4 : 2)
                     .animation(.easeInOut(duration: 1.7)
                         .repeatForever(autoreverses: true)
                         .delay(p.delay), value: twinkle)
             }
         }
-        .frame(width: cardW, height: cardH, alignment: .topLeading)
+        .frame(width: cardW, height: cardH)
         .allowsHitTesting(false)
     }
 
