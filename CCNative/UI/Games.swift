@@ -60,6 +60,8 @@ final class CCLocalGame: ObservableObject {
     @Published var lastMove: Int? = nil
     @Published var thinking: Bool = false
     @Published var hint: String = ""
+    /// 网页版「让电脑先走 / 我要先走」：谁先手
+    @Published var aiFirst: Bool = false
 
     let cols: Int
     let rows: Int
@@ -82,6 +84,32 @@ final class CCLocalGame: ObservableObject {
         }
         board = b
         if type == "reversi" { hint = "夹住对方的子就能翻面" }
+    }
+
+    /// 黑白棋双方子数（网页版 lgCounts）
+    var counts: (mine: Int, theirs: Int) {
+        (board.filter { $0 == myMark }.count, board.filter { $0 == aiMark }.count)
+    }
+
+    /// 模拟器截图用：摆几颗子，停在「该你走」的状态
+    func seedDemo() {
+        guard type == "gomoku", board.filter({ $0 != 0 }).count == 0 else { return }
+        let moves: [(Int, Int)] = [(7, 7), (8, 8), (6, 8), (8, 6), (8, 7), (6, 6), (9, 7), (5, 9), (7, 9), (4, 10)]
+        for (i, p) in moves.enumerated() {
+            board[p.1 * 15 + p.0] = i % 2 == 0 ? 1 : 2
+        }
+        lastMove = 10 * 15 + 4
+        turn = myMark
+    }
+
+    /// 交换先手并重开（网页版 data-action="lg-side"）
+    func swapSide() {
+        aiFirst.toggle()
+        reset()
+        if aiFirst {
+            turn = aiMark
+            aiTurn()
+        }
     }
 
     func reset() {

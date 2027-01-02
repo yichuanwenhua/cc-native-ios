@@ -211,6 +211,7 @@ jobs:
           capture "chatinfo" "34-聊天信息" 9
           capture "game" "35-五子棋对局" 9
           capture "compose" "36-发朋友圈" 9
+          capture "localgame" "37-人机对局" 9
           capture "dark" "32-深色-消息列表" 4
           capture "darksettings" "33-深色-设置" 4
           ls -l shots

@@ -52,10 +52,13 @@ struct GamesCenterPage: View {
             }
         }
         .background(CC.bg)
-        .sheet(item: $localMeta) { m in
+        .onAppear {
+            #if targetEnvironment(simulator)
+            if CCSimSeed.sheet == "localgame" { localMeta = CCGameMeta.meta("gomoku") }
+            #endif
+        }
+        .fullScreenCover(item: $localMeta) { m in
             LocalGameSheet(meta: m)
-                .presentationDetents([.large])
-                .presentationDragIndicator(.visible)
         }
         .sheet(item: Binding(get: { inviteType.map { CCGameMeta.meta($0) } },
                              set: { inviteType = $0?.key })) { m in
@@ -157,132 +160,207 @@ struct LocalGameSheet: View {
     }
 
     var body: some View {
-        VStack(spacing: 0) {
-            HStack {
-                Button { dismiss() } label: {
-                    CCIconView("i-x", size: 17, color: CC.text3)
-                        .frame(width: 32, height: 32)
+        ScrollView {
+            VStack(spacing: 10) {
+                top
+                playersCard
+                Text(stateText)
+                    .font(.system(size: 13))
+                    .foregroundColor(stateTone)
+                    .frame(maxWidth: .infinity)
+
+                ZStack {
+                    CCBoardView(type: game.type,
+                                board: game.board,
+                                lastMove: game.lastMove,
+                                winLine: game.winLine,
+                                hints: game.legalHints()) { idx in
+                        game.tap(idx)
+                    }
+                    .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    .shadow(color: Color(hexInt: 0x1E283C).opacity(0.28), radius: 14, x: 0, y: 8)
+
+                    if game.over { resultOverlay }
                 }
-                .buttonStyle(.plain)
-                Spacer()
-                Text(meta.name).font(.system(size: 15, weight: .semibold)).foregroundColor(CC.text)
-                Spacer()
-                Button { game.reset() } label: {
-                    Text("重新开局").font(.system(size: 13, weight: .semibold)).foregroundColor(CC.green)
+                .padding(.vertical, 2)
+
+                if !game.hint.isEmpty {
+                    Text(game.hint)
+                        .font(.system(size: 12))
+                        .foregroundColor(Color(hexInt: 0x9A6B12))
+                        .padding(.horizontal, 10).padding(.vertical, 7)
+                        .frame(maxWidth: .infinity)
+                        .background(Color(hexInt: 0xF6BF4F).opacity(0.16))
+                        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
                 }
-                .buttonStyle(.plain)
+
+                HStack(spacing: 8) {
+                    lgButton(game.aiFirst ? "我要先走" : "让电脑先走", primary: false) { game.swapSide() }
+                    lgButton(game.over ? "再来一局" : "重新开局", primary: true) { game.reset() }
+                }
+                .padding(.top, 2)
             }
             .padding(.horizontal, 12)
-            .frame(height: 52)
+            .padding(.top, 10)
+            .padding(.bottom, 26)
+            .frame(maxWidth: 620)
+            .frame(maxWidth: .infinity)
+        }
+        .background(CC.bg)
+        .task {
+            #if targetEnvironment(simulator)
+            if CCSimSeed.sheet == "localgame" { game.seedDemo() }
+            #endif
+        }
+    }
 
-            ScrollView {
-                VStack(spacing: 12) {
-                    HStack(spacing: 12) {
-                        playerChip(name: "你", sub: markName(game.myMark), active: game.turn == game.myMark && !game.over, avatar: "i-user-round")
-                        Text("VS").font(.system(size: 11, weight: .bold)).foregroundColor(CC.text3)
-                        playerChip(name: "电脑", sub: markName(game.aiMark), active: game.turn == game.aiMark && !game.over, avatar: "i-smartphone")
-                    }
-                    .padding(12)
-                    .background(CC.card)
-                    .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+    // MARK: .lg-top：‹ 换一款 + 标题 + 重开
 
-                    Text(game.turnText)
-                        .font(.system(size: 13, weight: game.over ? .semibold : .regular))
-                        .foregroundColor(game.over ? (game.winner == game.myMark ? CC.green : CC.danger) : CC.text2)
-
-                    ZStack {
-                        CCBoardView(type: game.type,
-                                    board: game.board,
-                                    lastMove: game.lastMove,
-                                    winLine: game.winLine,
-                                    hints: game.legalHints()) { idx in
-                            game.tap(idx)
-                        }
-                        if game.over {
-                            resultOverlay
-                        }
-                    }
-                    .padding(.horizontal, 4)
-
-                    if !game.hint.isEmpty {
-                        Text(game.hint)
-                            .font(.system(size: 12))
-                            .foregroundColor(Color(hex: 0x9A6B12))
-                            .padding(.horizontal, 10).padding(.vertical, 7)
-                            .frame(maxWidth: .infinity)
-                            .background(Color(hex: 0xF6BF4F).opacity(0.16))
-                            .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-                    }
-
-                    HStack(spacing: 10) {
-                        Button {
-                            if !game.over { game.over = true; game.winner = game.aiMark; game.winLine = [] }
-                        } label: {
-                            Text("认输").font(.system(size: 14, weight: .semibold))
-                                .foregroundColor(Color(hex: 0xD4553F))
-                                .frame(maxWidth: .infinity).frame(height: 42)
-                                .background(CC.inputBg)
-                                .overlay(RoundedRectangle(cornerRadius: 12).stroke(CC.line, lineWidth: 1))
-                                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-                        }
-                        .buttonStyle(.plain)
-                        .disabled(game.over)
-
-                        Button { game.reset() } label: {
-                            Text("再来一局").font(.system(size: 14, weight: .semibold)).foregroundColor(.white)
-                                .frame(maxWidth: .infinity).frame(height: 42)
-                                .background(LinearGradient(colors: [Color(hex: 0x34D399), CC.green, CC.greenDark],
-                                                           startPoint: .topLeading, endPoint: .bottomTrailing))
-                                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-                        }
-                        .buttonStyle(.plain)
-                    }
+    private var top: some View {
+        HStack(spacing: 8) {
+            Button { dismiss() } label: {
+                HStack(spacing: 2) {
+                    CCIconView("i-chevron-left", size: 15, color: CC.text2)
+                    Text("换一款").font(.system(size: 13)).foregroundColor(CC.text2)
                 }
-                .padding(14)
+                .padding(.horizontal, 6).padding(.vertical, 5)
+            }
+            .buttonStyle(.plain)
+
+            Text("\(meta.name) · 人机练习")
+                .font(.system(size: 14, weight: .semibold))
+                .foregroundColor(CC.text)
+                .frame(maxWidth: .infinity)
+
+            Button { game.reset() } label: {
+                Text("重开").font(.system(size: 13, weight: .semibold)).foregroundColor(CC.green)
+                    .padding(.horizontal, 6).padding(.vertical, 5)
+            }
+            .buttonStyle(.plain)
+        }
+    }
+
+    // MARK: .lg-players：白卡 16 圆角，右侧「电脑」反排右对齐，当前手不透明、对手 55%
+
+    private var playersCard: some View {
+        HStack(spacing: 12) {
+            HStack(spacing: 8) {
+                CCAvatar(url: nil, name: "我", size: 34, tint: 0)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text("你").font(.system(size: 13.5)).foregroundColor(CC.text).lineLimit(1)
+                    Text(markLabel(game.myMark)).font(.system(size: 11.5)).foregroundColor(CC.text3)
+                }
+                Spacer(minLength: 0)
+            }
+            .opacity(turnIsMine ? 1 : 0.55)
+
+            Text("VS").font(.system(size: 11, weight: .bold)).foregroundColor(CC.text3).tracking(0.5)
+
+            HStack(spacing: 8) {
+                Spacer(minLength: 0)
+                VStack(alignment: .trailing, spacing: 1) {
+                    Text("电脑").font(.system(size: 13.5)).foregroundColor(CC.text).lineLimit(1)
+                    Text(markLabel(game.aiMark)).font(.system(size: 11.5)).foregroundColor(CC.text3)
+                }
+                CCIconView(meta.icon, size: 17, color: CC.text2)
+                    .frame(width: 32, height: 32)
+                    .background(CC.hover)
+                    .clipShape(Circle())
+            }
+            .opacity(turnIsAi ? 1 : 0.55)
+        }
+        .padding(12)
+        .background(CC.card)
+        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+    }
+
+    private var turnIsMine: Bool { !game.over && game.turn == game.myMark }
+    private var turnIsAi: Bool { !game.over && game.turn == game.aiMark }
+
+    private func markLabel(_ mark: Int) -> String {
+        let base: String
+        switch game.type {
+        case "connect4": base = mark == 1 ? "红" : "黄"
+        default: base = mark == 1 ? "黑" : "白"
+        }
+        if game.type == "reversi" {
+            let n = mark == game.myMark ? game.counts.mine : game.counts.theirs
+            return "\(base) · \(n) 子"
+        }
+        return base
+    }
+
+    private var stateText: String {
+        if game.over {
+            if game.winner == -1 {
+                return game.type == "reversi"
+                    ? "和棋 · \(game.counts.mine) : \(game.counts.theirs)"
+                    : "这一局平了"
+            }
+            return game.winner == game.myMark ? "这局你赢了" : "这局电脑赢了"
+        }
+        if game.turn == game.myMark {
+            return game.type == "connect4" ? "轮到你 · 点一列放棋子" : "轮到你落子"
+        }
+        return game.thinking ? "电脑正在想…" : "电脑落子中"
+    }
+
+    private var stateTone: Color {
+        if game.over {
+            if game.winner == game.myMark { return CC.green }
+            if game.winner == -1 { return CC.text2 }
+            return CC.danger
+        }
+        return CC.text2
+    }
+
+    private var resultSub: String {
+        if game.winner == -1 {
+            if game.type == "reversi" { return "双方子数相同" }
+            return "棋盘下满了"
+        }
+        if game.winner == game.myMark {
+            switch game.type {
+            case "gomoku": return "五子连珠"
+            case "connect4": return "四子连线"
+            default: return "子数 \(game.counts.mine) : \(game.counts.theirs)"
             }
         }
-        .background(CC.panel)
+        if game.type == "reversi" { return "子数 \(game.counts.mine) : \(game.counts.theirs)" }
+        return "再试试换个开局"
     }
 
     private var resultOverlay: some View {
-        VStack(spacing: 4) {
-            Text(game.winner == game.myMark ? "你赢了" : (game.winner == -1 ? "平局" : "电脑赢了"))
-                .font(.system(size: 19, weight: .bold))
-                .foregroundColor(game.winner == game.myMark ? CC.green : (game.winner == -1 ? Color(hex: 0xE6A33C) : CC.danger))
-            Text(game.winner == game.myMark ? "走得漂亮，再来一局？" : "再试一次，稳住中盘")
-                .font(.system(size: 12.5))
-                .foregroundColor(CC.text3)
-        }
-        .padding(.horizontal, 24).padding(.vertical, 16)
-        .background(Color.white.opacity(0.97))
-        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-        .shadow(color: .black.opacity(0.2), radius: 18, x: 0, y: 8)
-        .environment(\.colorScheme, .light)
-    }
-
-    private func markName(_ mark: Int) -> String {
-        switch meta.key {
-        case "connect4": return mark == 1 ? "红子" : "黄子"
-        default: return mark == 1 ? "黑子" : "白子"
-        }
-    }
-
-    private func playerChip(name: String, sub: String, active: Bool, avatar: String) -> some View {
-        HStack(spacing: 8) {
-            CCIconView(avatar, size: 16, color: CC.text2)
-                .frame(width: 32, height: 32)
-                .background(CC.hover)
-                .clipShape(Circle())
-            VStack(alignment: .leading, spacing: 1) {
-                Text(name).font(.system(size: 13, weight: .semibold)).foregroundColor(CC.text)
-                Text(sub).font(.system(size: 11)).foregroundColor(active ? CC.greenDark : CC.text3)
+        ZStack {
+            Color(hexInt: 0x121820).opacity(0.32)
+            VStack(spacing: 4) {
+                Text(game.winner == game.myMark ? "你赢了" : (game.winner == -1 ? "平局" : "你输了"))
+                    .font(.system(size: 19, weight: .bold))
+                    .foregroundColor(game.winner == game.myMark ? CC.green
+                                     : (game.winner == -1 ? CC.text : CC.danger))
+                Text(resultSub).font(.system(size: 12.5)).foregroundColor(CC.text3)
             }
-            Spacer(minLength: 0)
+            .padding(.horizontal, 24).padding(.vertical, 16)
+            .background(Color.white.opacity(0.96))
+            .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .shadow(color: .black.opacity(0.28), radius: 20, x: 0, y: 10)
+            .environment(\.colorScheme, .light)
         }
-        .padding(.horizontal, 8).padding(.vertical, 6)
-        .background(active ? CC.green.opacity(0.07) : Color.clear)
-        .overlay(RoundedRectangle(cornerRadius: 13)
-            .stroke(active ? CC.green.opacity(0.42) : Color.clear, lineWidth: 1))
+        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+    }
+
+    private func lgButton(_ title: String, primary: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title)
+                .font(.system(size: 13.5, weight: .semibold))
+                .foregroundColor(primary ? .white : CC.text)
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 11)
+                .background(primary ? CC.green : CC.card)
+                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                .shadow(color: .black.opacity(0.06), radius: 4, x: 0, y: 2)
+        }
+        .buttonStyle(.plain)
     }
 }
 

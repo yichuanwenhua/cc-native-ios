@@ -168,6 +168,8 @@ extension RootView {
         case "topics": nav.push(.topics)
         case "nearby": nav.push(.nearby)
         case "welfare": nav.push(.welfare)
+        case "localgame":
+            nav.push(.games)
         case "games": nav.push(.games)
         case "scan": nav.push(.scan)
         case "square": nav.push(.square)

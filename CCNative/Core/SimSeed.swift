@@ -43,6 +43,7 @@ enum CCSimSeed {
         case "chatinfo": return "chatinfo"
         case "game": return "game"
         case "compose": return "compose"
+        case "localgame": return "localgame"
         default: return ""
         }
     }
