@@ -153,6 +153,7 @@ struct LocalGameSheet: View {
     let meta: CCGameMeta
     @Environment(\.dismiss) private var dismiss
     @StateObject private var game: CCLocalGame
+    @ObservedObject private var sync = SyncEngine.shared
 
     init(meta: CCGameMeta) {
         self.meta = meta
@@ -198,7 +199,6 @@ struct LocalGameSheet: View {
                     lgButton(game.aiFirst ? "我要先走" : "让电脑先走", primary: false) { game.swapSide() }
                     lgButton(game.over ? "再来一局" : "重新开局", primary: true) { game.reset() }
                 }
-                .padding(.top, 2)
             }
             .padding(.horizontal, 12)
             .padding(.top, 10)
@@ -245,7 +245,12 @@ struct LocalGameSheet: View {
     private var playersCard: some View {
         HStack(spacing: 12) {
             HStack(spacing: 8) {
-                CCAvatar(url: nil, name: "我", size: 34, tint: 0)
+                // .lg-pl 用的是 avatarHtml(state.me,'sm')：34 / 圆 8 / 自己的头像色号
+                CCAvatar(url: sync.me?.avatarImage,
+                         name: sync.me?.displayName ?? "我",
+                         size: 34,
+                         radius: 8,
+                         tint: sync.me?.avatar)
                 VStack(alignment: .leading, spacing: 1) {
                     Text("你").font(.system(size: 13.5)).foregroundColor(CC.text).lineLimit(1)
                     Text(markLabel(game.myMark)).font(.system(size: 11.5)).foregroundColor(CC.text3)

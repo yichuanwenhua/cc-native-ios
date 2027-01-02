@@ -65,6 +65,8 @@ struct RootView: View {
         return CCAPI.token != nil
     }()
     @State private var showOnboarding = false
+    /// 好友送礼弹窗（网页 .gift-pop-layer）
+    @State private var giftPop: CCGiftNotice?
 
     /// 模拟器截图专用：假 token 打接口必然 401，这类报错浮条不显示，否则压住整页内容
     private var suppressToast: Bool {
@@ -94,6 +96,16 @@ struct RootView: View {
 
             if loggedIn {
                 CallOverlayHost()
+            }
+
+            if let gift = giftPop {
+                GiftPopOverlay(notice: gift) {
+                    withAnimation(.easeOut(duration: 0.2)) { giftPop = nil }
+                } onMain: {
+                    withAnimation(.easeOut(duration: 0.2)) { giftPop = nil }
+                }
+                .transition(.opacity)
+                .zIndex(5)
             }
 
             if let toast = engine.toast, !suppressToast {
@@ -170,6 +182,15 @@ extension RootView {
         case "welfare": nav.push(.welfare)
         case "localgame":
             nav.push(.games)
+        case "gift":
+            nav.push(.cards)
+            try? await Task.sleep(nanoseconds: 400_000_000)
+            let from = CCSimDemo.user("u103")
+            giftPop = CCGiftNotice(fromName: from?.displayName ?? "陈亦然",
+                                   fromAvatarTint: from?.avatar ?? 6,
+                                   fromAvatarImage: from?.avatarImage,
+                                   days: 30,
+                                   note: "生日月，给你续上这张卡")
         case "games": nav.push(.games)
         case "scan": nav.push(.scan)
         case "square": nav.push(.square)
